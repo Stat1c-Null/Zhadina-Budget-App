@@ -1,11 +1,11 @@
 import { netBalance } from "@/lib/accounts";
-import type { Account } from "@/lib/api";
+import type { Account, Asset } from "@/lib/api";
 import { money } from "@/lib/money";
 
-// Assets and debts are split by the sign of each account's net balance: a credit card always counts as debt,
-// and any other account does when it's overdrawn (see netBalance).
+// Accounts count as assets or debts by the sign of their net balance: a credit card always counts as debt,
+// and any other account does when it's overdrawn (see netBalance). Things the user owns add their full value to assets.
 // Savings and investments add up every account the user marked that way. Credit cards can't be marked.
-export function AccountTotals({ accounts }: { accounts: Account[] }) {
+export function AccountTotals({ accounts, assets }: { accounts: Account[]; assets: Asset[] }) {
   // Summed in whole cents: adding decimal dollars directly drifts (0.1 + 0.2 !== 0.3).
   let assetCents = 0;
   let debtCents = 0;
@@ -18,6 +18,7 @@ export function AccountTotals({ accounts }: { accounts: Account[] }) {
     if (account.purpose === "Savings") savingsCents += cents;
     else if (account.purpose === "Investment") investmentCents += cents;
   }
+  for (const asset of assets) assetCents += Math.round(asset.value * 100);
 
   // Five cards in three columns: savings and investments start the second row.
   const totals = [

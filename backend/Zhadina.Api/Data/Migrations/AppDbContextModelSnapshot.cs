@@ -189,6 +189,39 @@ namespace Zhadina.Api.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("Zhadina.Api.Data.Asset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Assets");
+                });
+
             modelBuilder.Entity("Zhadina.Api.Data.Transaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -290,6 +323,15 @@ namespace Zhadina.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("Zhadina.Api.Data.Account", b =>
+                {
+                    b.HasOne("Zhadina.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Zhadina.Api.Data.Asset", b =>
                 {
                     b.HasOne("Zhadina.Api.Data.AppUser", null)
                         .WithMany()

@@ -6,7 +6,7 @@ import { AccountTotals } from "@/components/AccountTotals";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
-import { getSettings, listAccounts, type Account, type Settings } from "@/lib/api";
+import { getSettings, listAccounts, listAssets, type Account, type Asset, type Settings } from "@/lib/api";
 import { money } from "@/lib/money";
 
 const LINK = "font-medium text-text underline decoration-plasma underline-offset-4 hover:decoration-ion";
@@ -34,12 +34,12 @@ export function Dashboard() {
 }
 
 function Overview() {
-  const [data, setData] = useState<{ accounts: Account[]; settings: Settings } | null>(null);
+  const [data, setData] = useState<{ accounts: Account[]; assets: Asset[]; settings: Settings } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([listAccounts(), getSettings()]).then(
-      ([accounts, settings]) => setData({ accounts, settings }),
+    Promise.all([listAccounts(), listAssets(), getSettings()]).then(
+      ([accounts, assets, settings]) => setData({ accounts, assets, settings }),
       (error) => setLoadError(errorMessage(error)),
     );
   }, []);
@@ -61,15 +61,19 @@ function Overview() {
 
   return (
     <>
-      {data.accounts.length > 0 ? (
-        <AccountTotals accounts={data.accounts} />
+      {data.accounts.length > 0 || data.assets.length > 0 ? (
+        <AccountTotals accounts={data.accounts} assets={data.assets} />
       ) : (
         <p className="mt-8 text-muted">
-          No accounts yet.{" "}
+          Nothing here yet. Add{" "}
           <Link href="/accounts" className={LINK}>
-            Add one
+            an account
           </Link>{" "}
-          to see your net worth, assets, debts, savings and investments here.
+          or{" "}
+          <Link href="/assets" className={LINK}>
+            something you own
+          </Link>{" "}
+          to see your net worth, assets, debts, savings and investments.
         </p>
       )}
 

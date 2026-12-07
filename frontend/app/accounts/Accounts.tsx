@@ -14,10 +14,12 @@ import {
   createAccount,
   deleteAccount,
   listAccounts,
+  listAssets,
   updateAccount,
   type Account,
   type AccountPurpose,
   type AccountType,
+  type Asset,
   type FieldErrors,
 } from "@/lib/api";
 import { money } from "@/lib/money";
@@ -48,12 +50,20 @@ export function Accounts() {
 
 function AccountList() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
+  // Only for the totals, so net worth reads the same here as on the dashboard.
+  const [assets, setAssets] = useState<Asset[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Which form is open: an account's id, NEW_ACCOUNT, or none. One at a time keeps field ids unique.
   const [editing, setEditing] = useState<string | null>(null);
 
   useEffect(() => {
-    listAccounts().then(setAccounts, (error) => setLoadError(errorMessage(error)));
+    Promise.all([listAccounts(), listAssets()]).then(
+      ([accounts, assets]) => {
+        setAccounts(accounts);
+        setAssets(assets);
+      },
+      (error) => setLoadError(errorMessage(error)),
+    );
   }, []);
 
   function onSaved(saved: Account) {
@@ -89,7 +99,7 @@ function AccountList() {
         {editing !== NEW_ACCOUNT && <Button onClick={() => setEditing(NEW_ACCOUNT)}>Add account</Button>}
       </div>
 
-      {accounts.length > 0 && <AccountTotals accounts={accounts} />}
+      {(accounts.length > 0 || assets.length > 0) && <AccountTotals accounts={accounts} assets={assets} />}
 
       {editing === NEW_ACCOUNT && (
         <section aria-label="Add account" className="mt-8 rounded-2xl border border-border bg-surface p-6">

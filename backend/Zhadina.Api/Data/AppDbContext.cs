@@ -10,6 +10,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<UserSettings> UserSettings => Set<UserSettings>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
+    public DbSet<Asset> Assets => Set<Asset>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -22,6 +23,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             account.Property(a => a.Balance).HasPrecision(14, 2);
             account.Property(a => a.Purpose).HasConversion<string>().HasMaxLength(Account.PurposeMaxLength);
             account.HasOne<AppUser>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Asset>(asset =>
+        {
+            asset.Property(a => a.Name).HasMaxLength(Asset.NameMaxLength);
+            asset.Property(a => a.Type).HasConversion<string>().HasMaxLength(Asset.TypeMaxLength);
+            asset.Property(a => a.Value).HasPrecision(14, 2);
+            asset.HasOne<AppUser>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<UserSettings>(settings =>

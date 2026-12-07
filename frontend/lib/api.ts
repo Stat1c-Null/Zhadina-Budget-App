@@ -27,6 +27,22 @@ export type AccountInput = {
   purpose: AccountPurpose;
 };
 
+// Matches the member names of the C# AssetType enum, like AccountType.
+export type AssetType =
+  | "Vehicle"
+  | "RealEstate"
+  | "Electronics"
+  | "Furniture"
+  | "Jewelry"
+  | "Collectibles"
+  | "Other";
+
+// Something the user owns, such as a car. value is never negative.
+export type Asset = { id: string; name: string; type: AssetType; value: number };
+
+// type is "" and value is null when left empty, so the backend's validation can report them.
+export type AssetInput = { name: string; type: AssetType | ""; value: number | null };
+
 // Matches the C# TransactionKind enum.
 export type TransactionKind = "Expense" | "Income" | "Transfer";
 
@@ -129,6 +145,11 @@ export const createAccount = (input: AccountInput) =>
 export const updateAccount = (id: string, input: AccountInput) =>
   send<Account>("PUT", `/api/accounts/${id}`, input);
 export const deleteAccount = (id: string) => send<void>("DELETE", `/api/accounts/${id}`);
+
+export const listAssets = () => request<Asset[]>("/api/assets");
+export const createAsset = (input: AssetInput) => send<Asset>("POST", "/api/assets", input);
+export const updateAsset = (id: string, input: AssetInput) => send<Asset>("PUT", `/api/assets/${id}`, input);
+export const deleteAsset = (id: string) => send<void>("DELETE", `/api/assets/${id}`);
 
 export const listTransactions = () => request<Transaction[]>("/api/transactions");
 export const createTransaction = (input: TransactionInput) =>
