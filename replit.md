@@ -12,6 +12,9 @@ and don't move its folders.
 - Develop: `bash scripts/linux/dev.sh`
 - Deploy: `scripts/linux/build.sh`, then `scripts/linux/start.sh` (both set in `.replit`)
 - Required env: `DATABASE_URL`, the Postgres connection string
+- Production API runs on a self-contained ASP.NET Core 10.0.16 runtime (security fix), not the older Nix one. To
+  change the version, edit `runtime=` in `build.sh`. `start.sh` must keep starting it through `dotnet` with the
+  Nix library folders in `LD_LIBRARY_PATH`; the published `Zhadina.Api` executable can't find ICU or OpenSSL on Replit.
 
 ## Database
 

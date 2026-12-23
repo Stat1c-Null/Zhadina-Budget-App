@@ -1,0 +1,1 @@
+- [Patched .NET runtime on Replit/Nix](dotnet-runtime-on-nix.md) — prod API is self-contained 10.0.16; must start via Nix `dotnet` + Nix lib paths, apphost fails.

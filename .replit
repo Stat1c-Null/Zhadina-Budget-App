@@ -11,10 +11,33 @@ run = ["bash", "scripts/linux/start.sh"]
 [deployment.database]
 replitManagedMigrations = false
 
-# Only Next.js is public; the API stays on loopback (deployments allow one external port).
 [[ports]]
 localPort = 3000
 externalPort = 80
 
 [[ports]]
 localPort = 5000
+
+[workflows]
+runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Start application"
+
+[[workflows.workflow]]
+name = "Start application"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "bash scripts/linux/dev.sh"
+waitForPort = 3000
+
+[workflows.workflow.metadata]
+outputType = "console"

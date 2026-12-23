@@ -96,7 +96,7 @@ cd backend && dotnet tool restore && dotnet ef migrations add <Name> --project Z
 1. Import the repo into Replit and add a PostgreSQL database. Replit sets `DATABASE_URL`, which the API converts to an Npgsql connection string.
 2. `.replit` provides Node 24 and the .NET 10 SDK.
 3. Deploy. The build runs `scripts/linux/build.sh`, and the app starts with `scripts/linux/start.sh`. Only port 3000 (Next.js) is public.
-4. Check the build log for a warning about the ASP.NET Core runtime. Versions before 10.0.16 have a known denial of service bug (CVE-2026-133289).
+4. Replit's .NET ships ASP.NET Core runtime 10.0.15, which has a known denial of service bug (CVE-2026-133289). So `build.sh` publishes the API self-contained with the patched 10.0.16 runtime and fails if it's missing, and `start.sh` points that runtime at the Nix store's ICU and OpenSSL. Development (`dev.sh`) still uses the installed runtime.
 5. After the first deploy, enter a wrong password 11 times. The log should say "Too many sign-in attempts from" with your own address. If it shows another one, set `ForwardedHeaders__ForwardLimit` to `2` and try again.
 
 If Replit's agent offers to convert the project to its workspace or artifact layout, decline. `replit.md` tells it to keep this structure.
