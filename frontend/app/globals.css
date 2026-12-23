@@ -179,8 +179,8 @@ body {
 .record-icon,
 .modal,
 .panel::before,
-.analytics,
-.analytics-plate {
+.chart,
+.chart-plate {
   clip-path: polygon(
     var(--cut) 0,
     100% 0,
@@ -418,27 +418,27 @@ body {
   box-shadow: 0 0 8px var(--color-ion);
 }
 
-/* Analytics. */
-.analytics {
+/* The dashboard's charts. */
+.chart {
   --cut: 24px;
   padding: 1px;
   background: linear-gradient(135deg, var(--color-ion), var(--color-border) 30%, var(--color-border) 70%, var(--color-plasma));
 }
 
-.analytics-plate {
+.chart-plate {
   background: linear-gradient(180deg, #1b1039, #100923);
 }
 
-.analytics-empty {
+.chart-empty {
   border: 1px solid var(--color-border);
 }
 
 /* The browser draws the open list, so color-scheme keeps it dark. */
-.analytics-select {
+.chart-select {
   position: relative;
 }
 
-.analytics-select select {
+.chart-select select {
   --hud-cut: 10px;
   appearance: none;
   color-scheme: dark;
@@ -451,16 +451,16 @@ body {
   color: white;
 }
 
-.analytics-select select:hover {
+.chart-select select:hover {
   background: var(--color-plasma);
 }
 
-.analytics-select option {
+.chart-select option {
   background: var(--color-surface);
   color: var(--color-text);
 }
 
-.analytics-select::after {
+.chart-select::after {
   content: "";
   position: absolute;
   top: calc(50% - 6px);
@@ -473,7 +473,7 @@ body {
   pointer-events: none;
 }
 
-.analytics-range {
+.chart-range {
   --hud-cut: 7px;
   min-width: 2.75rem;
   padding: 0.5rem 0.6rem;
@@ -484,14 +484,29 @@ body {
   transition: background-color 0.15s;
 }
 
-.analytics-range:hover {
+.chart-range:hover {
   background: var(--color-border);
   color: var(--color-text);
 }
 
-.analytics-range[aria-pressed="true"] {
+.chart-range[aria-pressed="true"] {
   background: var(--color-ion);
   color: var(--color-hull-ink);
+}
+
+.chart-date {
+  --hud-cut: 7px;
+  color-scheme: dark;
+  padding: 0.45rem 0.9rem;
+  background: #2c1b5c;
+  font-family: var(--font-hud);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.chart-date:hover {
+  background: var(--color-border);
 }
 
 .plot {
@@ -573,6 +588,74 @@ body {
   white-space: nowrap;
 }
 
+/* Cash flow: bars up for income, bars down for expenses, and a line for the difference. */
+.flow-bar,
+.flow-mark {
+  --mark: var(--color-ion);
+  fill: var(--mark);
+}
+
+:is(.flow-bar, .flow-mark)[data-mark="expenses"] {
+  --mark: var(--color-danger);
+}
+
+.flow-mark {
+  width: 10px;
+  height: 10px;
+  background: var(--mark);
+}
+
+.flow-mark[data-mark="net"] {
+  --mark: white;
+  width: 16px;
+  height: 2px;
+}
+
+.flow-bars {
+  filter: drop-shadow(0 0 5px rgb(77 238 255 / 0.25));
+  animation: flow-grow 0.6s ease-out;
+}
+
+.flow-column {
+  fill: rgb(122 79 255 / 0.18);
+}
+
+/* The dark line under the white one keeps it readable where it crosses a bar. */
+.flow-line,
+.flow-line-gap {
+  fill: none;
+  stroke: white;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.flow-line-gap {
+  stroke: #150c2e;
+  stroke-width: 6;
+}
+
+.flow-reveal {
+  animation: flow-reveal 0.9s ease-out;
+}
+
+.flow-dot {
+  fill: white;
+  stroke: #150c2e;
+  stroke-width: 2;
+}
+
+@keyframes flow-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes flow-reveal {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 @keyframes plot-draw {
   from {
     stroke-dashoffset: 1;
@@ -608,7 +691,9 @@ body {
   }
 
   .plot-line,
-  .plot-area {
+  .plot-area,
+  .flow-bars,
+  .flow-reveal {
     animation: none;
   }
 

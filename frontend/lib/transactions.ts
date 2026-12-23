@@ -67,6 +67,11 @@ export function formatDate(date: string): string {
   return dateFormat.format(new Date(`${date}T00:00:00Z`));
 }
 
+// "Dec 1 – 22, 2026", or just the one date when both are the same.
+export function formatDates(from: string, to: string): string {
+  return dateFormat.formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`));
+}
+
 // Newest first, like the API. sort() is stable, so transactions on the same day keep their order,
 // which puts a newly added one first among its day, as the API does.
 export function newestFirst(transactions: Transaction[]): Transaction[] {

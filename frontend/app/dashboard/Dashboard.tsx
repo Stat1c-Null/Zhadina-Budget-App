@@ -19,8 +19,8 @@ import {
 } from "@/lib/api";
 import { money } from "@/lib/money";
 import { Analytics } from "./Analytics";
-
-const LINK = "font-medium text-text underline decoration-plasma underline-offset-4 hover:decoration-ion";
+import { CashFlow } from "./CashFlow";
+import { LINK } from "./chart";
 
 export function Dashboard() {
   return (
@@ -108,6 +108,7 @@ function Overview() {
         {earned}
       </AccountTotals>
       <Analytics accounts={accounts} assets={assets} transactions={transactions} />
+      <CashFlow transactions={transactions} />
     </>
   );
 }
