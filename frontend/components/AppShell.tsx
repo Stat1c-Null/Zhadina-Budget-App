@@ -7,7 +7,8 @@ import { Button } from "@/components/Button";
 import { ApiError, me, signOut, type User } from "@/lib/api";
 
 // The frame around every signed-in page: checks the session, then renders the header and the page.
-export function AppShell({ children }: { children: (user: User) => ReactNode }) {
+// `wide` gives a page with a chart more room; forms and lists read better at the default width.
+export function AppShell({ wide = false, children }: { wide?: boolean; children: (user: User) => ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [unreachable, setUnreachable] = useState(false);
@@ -45,7 +46,7 @@ export function AppShell({ children }: { children: (user: User) => ReactNode }) 
     <div className="flex flex-1 flex-col">
       <AppHeader user={user} onSignOut={onSignOut} />
       {user ? (
-        <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-10">{children(user)}</main>
+        <main className={`mx-auto w-full flex-1 px-6 py-10 ${wide ? "max-w-6xl" : "max-w-4xl"}`}>{children(user)}</main>
       ) : (
         <main className="flex flex-1 items-center justify-center text-muted">Loading…</main>
       )}

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "nudox": {
+      "type": "stdio",
+      "command": "nudox",
+      "args": [
+        "mcp"
+      ],
+      "env": {}
+    }
+  }
+}

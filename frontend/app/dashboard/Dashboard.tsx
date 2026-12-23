@@ -6,27 +6,31 @@ import { AccountTotals } from "@/components/AccountTotals";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
-import { getSettings, listAccounts, listAssets, type Account, type Asset, type Settings } from "@/lib/api";
+import { StatCard, StatValue } from "@/components/StatCard";
+import {
+  getSettings,
+  listAccounts,
+  listAssets,
+  listTransactions,
+  type Account,
+  type Asset,
+  type Settings,
+  type Transaction,
+} from "@/lib/api";
 import { money } from "@/lib/money";
+import { Analytics } from "./Analytics";
 
 const LINK = "font-medium text-text underline decoration-plasma underline-offset-4 hover:decoration-ion";
 
 export function Dashboard() {
   return (
-    <AppShell>
+    <AppShell wide>
       {(user) => (
         <>
           <h1 className="text-3xl font-semibold break-words">Welcome, {user.email}</h1>
           <p className="mt-2 text-muted">This is your dashboard.</p>
 
           <Overview />
-
-          <section className="mt-8 rounded-2xl border border-border bg-surface p-6">
-            <h2 className="text-lg font-semibold">Budgets</h2>
-            <p className="mt-1 text-sm text-muted">
-              Coming soon. Budgets and transactions arrive in the next iteration.
-            </p>
-          </section>
         </>
       )}
     </AppShell>
@@ -34,12 +38,17 @@ export function Dashboard() {
 }
 
 function Overview() {
-  const [data, setData] = useState<{ accounts: Account[]; assets: Asset[]; settings: Settings } | null>(null);
+  const [data, setData] = useState<{
+    accounts: Account[];
+    assets: Asset[];
+    transactions: Transaction[];
+    settings: Settings;
+  } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([listAccounts(), listAssets(), getSettings()]).then(
-      ([accounts, assets, settings]) => setData({ accounts, assets, settings }),
+    Promise.all([listAccounts(), listAssets(), listTransactions(), getSettings()]).then(
+      ([accounts, assets, transactions, settings]) => setData({ accounts, assets, transactions, settings }),
       (error) => setLoadError(errorMessage(error)),
     );
   }, []);
@@ -57,13 +66,26 @@ function Overview() {
     return <p className="mt-8 text-muted">Loading…</p>;
   }
 
-  const { priorEarnings } = data.settings;
+  const { accounts, assets, transactions, settings } = data;
 
-  return (
-    <>
-      {data.accounts.length > 0 || data.assets.length > 0 ? (
-        <AccountTotals accounts={data.accounts} assets={data.assets} />
+  const earned = (
+    <StatCard label="Earned before Zhadina">
+      {settings.priorEarnings === null ? (
+        <p className="mt-2 text-muted">
+          Not set.{" "}
+          <Link href="/settings" className={LINK}>
+            Add it in Settings
+          </Link>
+        </p>
       ) : (
+        <StatValue>{money.format(settings.priorEarnings)}</StatValue>
+      )}
+    </StatCard>
+  );
+
+  if (accounts.length === 0 && assets.length === 0) {
+    return (
+      <>
         <p className="mt-8 text-muted">
           Nothing here yet. Add{" "}
           <Link href="/accounts" className={LINK}>
@@ -75,24 +97,17 @@ function Overview() {
           </Link>{" "}
           to see your net worth, assets, debts, savings and investments.
         </p>
-      )}
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">{earned}</div>
+      </>
+    );
+  }
 
-      {/* Same grid as the totals, so this card lines up under the first one. */}
-      <section aria-label="Earned before Zhadina" className="mt-4 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-surface px-6 py-4">
-          <p className="text-sm text-muted">Earned before Zhadina</p>
-          {priorEarnings === null ? (
-            <p className="mt-1 text-muted">
-              Not set.{" "}
-              <Link href="/settings" className={LINK}>
-                Add it in Settings
-              </Link>
-            </p>
-          ) : (
-            <p className="mt-1 text-2xl font-semibold tabular-nums break-words">{money.format(priorEarnings)}</p>
-          )}
-        </div>
-      </section>
+  return (
+    <>
+      <AccountTotals accounts={accounts} assets={assets}>
+        {earned}
+      </AccountTotals>
+      <Analytics accounts={accounts} assets={assets} transactions={transactions} />
     </>
   );
 }

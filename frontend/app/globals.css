@@ -139,7 +139,275 @@ body {
   }
 }
 
+/* Stat cards. Three layers: .stat takes the pointer, .stat-body leans, .stat-plate is the face.
+   The glow is a drop-shadow on .stat-body because clip-path would cut a box-shadow off. */
+.stat {
+  --cut: 14px;
+  --light: var(--color-ion);
+  --edge: var(--color-border);
+  --face: linear-gradient(160deg, #2c1b5c, #170d33 75%);
+  perspective: 800px;
+}
+
+.stat[data-negative="true"] {
+  --light: var(--color-danger);
+}
+
+.stat[data-lead="true"] {
+  --edge: var(--color-ion);
+  --face: linear-gradient(135deg, var(--color-plasma-deep), #2c1b5c 80%);
+}
+
+.stat-body {
+  height: 100%;
+  transition:
+    transform 0.35s ease-out,
+    filter 0.35s ease-out;
+}
+
+/* Cut on the same two corners as the header's buttons. */
+.stat-plate,
+.stat-plate::before,
+.analytics,
+.analytics-plate {
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+/* The plate's own background is the edge: the face covers all but its outermost pixel. */
+.stat-plate {
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  background: var(--edge);
+}
+
+.stat-plate::before,
+.stat-plate::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+}
+
+.stat-plate::before {
+  inset: 1px;
+  background: var(--face);
+}
+
+/* A fine grid that only shows in the light around the pointer. */
+.stat-plate::after {
+  inset: 0;
+  opacity: 0;
+  background-image:
+    linear-gradient(var(--light) 1px, transparent 1px), linear-gradient(90deg, var(--light) 1px, transparent 1px);
+  background-size: 14px 14px;
+  mask-image: radial-gradient(circle 110px at var(--x, 50%) var(--y, 50%), rgb(0 0 0 / 0.4), transparent);
+  transition: opacity 0.35s;
+}
+
+/* Pointers that can hover only: on a touch screen the light would stay on where the finger was. */
+@media (hover: hover) {
+  .stat:hover .stat-body {
+    transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    filter: drop-shadow(0 0 14px color-mix(in srgb, var(--light) 35%, transparent));
+    /* Quicker while following the pointer than when settling back. */
+    transition-duration: 0.12s, 0.35s;
+  }
+
+  .stat:hover .stat-plate {
+    background: radial-gradient(circle 200px at var(--x, 50%) var(--y, 50%), var(--light), var(--edge));
+  }
+
+  .stat:hover .stat-plate::after {
+    opacity: 1;
+  }
+}
+
+/* Analytics. */
+.analytics {
+  --cut: 24px;
+  padding: 1px;
+  background: linear-gradient(135deg, var(--color-ion), var(--color-border) 30%, var(--color-border) 70%, var(--color-plasma));
+}
+
+.analytics-plate {
+  background: linear-gradient(180deg, #1b1039, #100923);
+}
+
+.analytics-empty {
+  border: 1px solid var(--color-border);
+}
+
+/* The browser draws the open list, so color-scheme keeps it dark. */
+.analytics-select {
+  position: relative;
+}
+
+.analytics-select select {
+  --hud-cut: 10px;
+  appearance: none;
+  color-scheme: dark;
+  cursor: pointer;
+  padding: 0.6rem 3rem 0.6rem 1.25rem;
+  background: linear-gradient(90deg, var(--color-plasma-deep), var(--color-plasma));
+  font-family: var(--font-hud);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: white;
+}
+
+.analytics-select select:hover {
+  background: var(--color-plasma);
+}
+
+.analytics-select option {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.analytics-select::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  right: 1.25rem;
+  width: 8px;
+  height: 8px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.analytics-range {
+  --hud-cut: 7px;
+  min-width: 2.75rem;
+  padding: 0.5rem 0.6rem;
+  font-family: var(--font-hud);
+  font-weight: 600;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.analytics-range:hover {
+  background: var(--color-border);
+  color: var(--color-text);
+}
+
+.analytics-range[aria-pressed="true"] {
+  background: var(--color-ion);
+  color: var(--color-hull-ink);
+}
+
+.plot {
+  --line: var(--color-ion);
+  /* A finger can still scroll the page past the chart. */
+  touch-action: pan-y;
+}
+
+.plot[data-danger="true"] {
+  --line: var(--color-danger);
+}
+
+.plot:has(.plot-keys:focus-visible) {
+  outline: 2px solid var(--color-ion);
+  outline-offset: 4px;
+}
+
+.plot-keys {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plot-grid {
+  position: absolute;
+  inset: 16px 12px 32px 64px;
+  opacity: 0;
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  /* --x and --y are measured from .plot, so take off this box's offset. */
+  mask-image: radial-gradient(
+    circle 180px at calc(var(--x, 0px) - 64px) calc(var(--y, 0px) - 16px),
+    rgb(0 0 0 / 0.3),
+    transparent
+  );
+  transition: opacity 0.35s;
+}
+
+.plot:hover .plot-grid {
+  opacity: 1;
+}
+
+.plot-tick {
+  fill: var(--color-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plot-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px var(--line));
+  stroke-dasharray: 1;
+  animation: plot-draw 0.9s ease-out;
+}
+
+.plot-area {
+  animation: plot-fade 0.9s ease-in;
+}
+
+.plot-dot {
+  fill: var(--line);
+  stroke: #100923;
+  stroke-width: 2;
+}
+
+.plot-tip {
+  position: absolute;
+  top: 24px;
+  padding: 0.5rem 0.875rem;
+  border-left: 2px solid var(--line);
+  background: rgb(12 7 25 / 0.92);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+@keyframes plot-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes plot-fade {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .stat-body,
+  .stat:hover .stat-body {
+    transform: none;
+    transition: none;
+  }
+
+  .plot-line,
+  .plot-area {
+    animation: none;
+  }
+
   .hud::after {
     animation: none;
   }
