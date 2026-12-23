@@ -1,25 +1,20 @@
 modules = ["nodejs-24", "dotnet-10.0"]
+run = "bash scripts/linux/dev.sh"
 
 [deployment]
-router = "application"
 deploymentTarget = "autoscale"
-
-[deployment.postBuild]
-args = ["pnpm", "store", "prune"]
-env = { "CI" = "true" }
+build = ["bash", "scripts/linux/build.sh"]
+run = ["bash", "scripts/linux/start.sh"]
 
 # The API applies its own EF Core migrations when it starts. If Replit also copied the schema to production,
 # the tables would exist without their migration history and the API would fail to start.
 [deployment.database]
 replitManagedMigrations = false
 
-[workflows]
-runButton = "Project"
+# Only Next.js is public; the API stays on loopback (deployments allow one external port).
+[[ports]]
+localPort = 3000
+externalPort = 80
 
-[agent]
-stack = "PNPM_WORKSPACE"
-expertMode = true
-
-[postMerge]
-path = "scripts/post-merge.sh"
-timeoutMs = 20000
+[[ports]]
+localPort = 5000
