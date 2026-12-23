@@ -3,3 +3,7 @@
 
 # No need to store the pnpm store twice.
 .local
+.migration-backup/
+dist/
+**/bin/
+**/obj/

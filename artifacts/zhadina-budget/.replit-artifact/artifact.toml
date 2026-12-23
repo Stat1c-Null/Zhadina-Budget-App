@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Zhadina Budget"
+description = "A personal budgeting app for managing accounts, assets, transactions, cash flow, and settings with secure sign-in."
+version = "1.0.0"
+id = "artifacts/zhadina-budget"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20821
+
+[services.development]
+run = "pnpm --filter @workspace/zhadina-budget run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/zhadina-budget", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/zhadina-budget/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20821"
+BASE_PATH = "/"

@@ -1,0 +1,709 @@
+@import "tailwindcss";
+
+/* Zhadina palette: darkest → brightest. */
+@theme {
+  --color-bg: #0c0719;
+  --color-surface: #25174c;
+  --color-border: #3e267f;
+  --color-primary: #6f44e5;
+  --color-text: #f4f1ff;
+  --color-muted: #b9addf;
+  --color-danger: #ff9bb0;
+  --color-plasma-deep: #4a25c9;
+  --color-plasma: #7a4fff;
+  --color-ion: #4deeff;
+  --color-hull: #eefaff;
+  --color-hull-hover: #d9cdff;
+  --color-hull-ink: #1c0f4d;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-hud: var(--font-chakra-petch);
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+/* Header */
+.hud {
+  --hud-cut: 10px;
+  background: linear-gradient(90deg, var(--color-plasma-deep), var(--color-plasma));
+}
+
+/* Gauge ticks along the bottom edge. */
+.hud::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 3px;
+  height: 6px;
+  background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.4) 0 1px, transparent 1px 12px);
+}
+
+/* The lit rail. It ignites from the left when the header appears. */
+.hud::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-ion), white 35%, var(--color-ion));
+  box-shadow: 0 0 16px 2px var(--color-ion);
+  transform-origin: left;
+  animation: hud-ignite 0.6s ease-out;
+}
+
+@keyframes hud-ignite {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.hud-cut {
+  border-radius: 0;
+  clip-path: polygon(
+    var(--hud-cut) 0,
+    100% 0,
+    100% calc(100% - var(--hud-cut)),
+    calc(100% - var(--hud-cut)) 100%,
+    0 100%,
+    0 var(--hud-cut)
+  );
+}
+
+/* Drawn inside the shape: clip-path cuts off anything outside it. */
+.hud-cut:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -5px;
+}
+
+.hud-menu-button {
+  transition:
+    clip-path 0.18s ease-out,
+    background-color 0.15s;
+}
+
+/* Open: the bottom-right cut squares off so the button runs straight into the panel below it. */
+.hud-menu-button:has(+ :popover-open) {
+  background: var(--color-hull);
+  clip-path: polygon(var(--hud-cut) 0, 100% 0, 100% 100%, 100% 100%, 0 100%, 0 var(--hud-cut));
+}
+
+.hud-burger {
+  display: grid;
+  gap: 4px;
+  width: 20px;
+}
+
+.hud-burger span {
+  height: 2px;
+  background: currentColor;
+  transition:
+    transform 0.18s ease-out,
+    opacity 0.18s;
+}
+
+/* Bars sit 6px apart (2px bar + 4px gap), so the outer two meet in the middle to form the X. */
+.hud-menu-button:has(+ :popover-open) .hud-burger span:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+
+.hud-menu-button:has(+ :popover-open) .hud-burger span:nth-child(2) {
+  opacity: 0;
+}
+
+.hud-menu-button:has(+ :popover-open) .hud-burger span:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+/* Same five points open and closed, so the panel can unfold downward. */
+.hud-menu {
+  clip-path: polygon(0 0, 100% 0, 100% 0, 100% 0, 0 0);
+  transition:
+    clip-path 0.18s ease-out,
+    display 0.18s allow-discrete,
+    overlay 0.18s allow-discrete;
+}
+
+.hud-menu:popover-open {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--hud-cut)),
+    calc(100% - var(--hud-cut)) 100%,
+    0 100%
+  );
+
+  @starting-style {
+    clip-path: polygon(0 0, 100% 0, 100% 0, 100% 0, 0 0);
+  }
+}
+
+/* Plates: the lit, cut-corner surface of the stat cards (.stat) and of the rows in a list (.record).
+   The wrapper takes the pointer and sets the colors; the .plate inside it is the face.
+   Glows are drop-shadows on something around .plate because clip-path would cut a box-shadow off. */
+.stat,
+.record {
+  --cut: 14px;
+  --light: var(--color-ion);
+  --edge: var(--color-border);
+  --face: linear-gradient(160deg, #2c1b5c, #170d33 75%);
+}
+
+/* Stat cards. .stat stays flat and .stat-body leans. */
+.stat {
+  perspective: 800px;
+}
+
+.stat[data-negative="true"] {
+  --light: var(--color-danger);
+}
+
+.stat[data-lead="true"] {
+  --edge: var(--color-ion);
+  --face: linear-gradient(135deg, var(--color-plasma-deep), #2c1b5c 80%);
+}
+
+.stat-body {
+  height: 100%;
+  transition:
+    transform 0.35s ease-out,
+    filter 0.35s ease-out;
+}
+
+/* Cut on the same two corners as the header's buttons. */
+.plate,
+.plate::before,
+.btn,
+.btn::before,
+.record-icon,
+.modal,
+.panel::before,
+.chart,
+.chart-plate {
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+/* The plate's own background is the edge: the face covers all but its outermost pixel. */
+.plate {
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  background: var(--edge);
+}
+
+.plate::before,
+.plate::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+}
+
+.plate::before {
+  inset: 1px;
+  background: var(--face);
+}
+
+/* A fine grid that only shows in the light around the pointer. */
+.plate::after {
+  inset: 0;
+  opacity: 0;
+  background-image:
+    linear-gradient(var(--light) 1px, transparent 1px), linear-gradient(90deg, var(--light) 1px, transparent 1px);
+  background-size: 14px 14px;
+  mask-image: radial-gradient(circle 110px at var(--x, 50%) var(--y, 50%), rgb(0 0 0 / 0.4), transparent);
+  transition: opacity 0.35s;
+}
+
+/* Pointers that can hover only: on a touch screen the light would stay on where the finger was. */
+@media (hover: hover) {
+  .stat:hover .stat-body {
+    transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    filter: drop-shadow(0 0 14px color-mix(in srgb, var(--light) 35%, transparent));
+    /* Quicker while following the pointer than when settling back. */
+    transition-duration: 0.12s, 0.35s;
+  }
+
+  :is(.stat, .record):hover .plate {
+    background: radial-gradient(circle 200px at var(--x, 50%) var(--y, 50%), var(--light), var(--edge));
+  }
+
+  :is(.stat, .record):hover .plate::after {
+    opacity: 1;
+  }
+
+  .record:hover {
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--light) 25%, transparent));
+  }
+
+  .record:hover .record-icon {
+    background: var(--light);
+    color: var(--color-hull-ink);
+  }
+
+  .btn:not(:disabled):hover::after {
+    translate: 100%;
+    transition: translate 0.45s ease-out;
+  }
+
+  .btn[data-variant="primary"]:not(:disabled):hover {
+    --edge: var(--color-ion);
+  }
+
+  .btn[data-variant="secondary"]:not(:disabled):hover {
+    --edge: var(--color-ion);
+    --face: #33206b;
+  }
+
+  .btn[data-variant="danger"]:not(:disabled):hover {
+    --edge: var(--color-danger);
+    --face: #4a1d3f;
+  }
+
+  .btn[data-variant="hud"]:not(:disabled):hover {
+    --edge: rgb(12 7 25 / 0.7);
+  }
+}
+
+/* Records. The bar on the left and the icon carry the row's tone. */
+.record {
+  --cut: 12px;
+  --face: linear-gradient(90deg, #271852, #170d33 60%);
+  transition: filter 0.25s ease-out;
+}
+
+.record[data-tone="loss"] {
+  --light: var(--color-danger);
+}
+
+.record[data-tone="quiet"] {
+  --light: var(--color-muted);
+}
+
+.record .plate {
+  border-left: 3px solid var(--light);
+}
+
+.record-icon {
+  --cut: 8px;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  background: color-mix(in srgb, var(--light) 16%, transparent);
+  color: var(--light);
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+
+/* Buttons. Like a plate, the background is the edge and ::before is the face; ::after is the glint that crosses on hover. */
+.btn {
+  --cut: 9px;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.1rem;
+  background: var(--edge);
+  font-family: var(--font-hud);
+  font-weight: 600;
+  cursor: pointer;
+  transition: scale 0.12s ease-out;
+}
+
+.btn::before,
+.btn::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+}
+
+.btn::before {
+  inset: 1px;
+  background: var(--face);
+}
+
+.btn::after {
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgb(255 255 255 / 0.3) 50%, transparent 65%);
+  translate: -100%;
+}
+
+.btn:not(:disabled):active {
+  scale: 0.96;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.btn[data-variant="primary"] {
+  --edge: var(--color-plasma);
+  --face: linear-gradient(90deg, var(--color-plasma-deep), var(--color-plasma));
+  color: white;
+}
+
+.btn[data-variant="secondary"] {
+  --edge: #5f45ad;
+  --face: #1b1040;
+  color: var(--color-text);
+}
+
+.btn[data-variant="danger"] {
+  --edge: color-mix(in srgb, var(--color-danger) 55%, #1b1040);
+  --face: #27122f;
+  color: var(--color-danger);
+}
+
+/* On the lit header, so it's a see-through dark shape with no face. */
+.btn[data-variant="hud"] {
+  --edge: rgb(12 7 25 / 0.45);
+  --face: none;
+  color: white;
+}
+
+/* Panels and modals hold forms. The edge is a border; the first two gradients draw it along the cut corners. */
+.panel,
+.modal {
+  --cut: 18px;
+}
+
+.panel {
+  position: relative;
+}
+
+.panel > * {
+  position: relative;
+}
+
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.panel::before,
+.modal {
+  --corner: calc(var(--cut) * 0.7072 + 1px);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(135deg, var(--color-plasma) var(--corner), transparent 0) border-box,
+    linear-gradient(-45deg, var(--color-plasma) var(--corner), transparent 0) border-box,
+    linear-gradient(180deg, #25174c, #170d33) padding-box,
+    linear-gradient(var(--color-plasma), var(--color-plasma)) border-box;
+}
+
+/* Bars that compare parts of a total. */
+.share {
+  height: 6px;
+  background: rgb(12 7 25 / 0.55);
+}
+
+.share > div {
+  height: 100%;
+  min-width: 2px;
+  background: var(--color-ion);
+  box-shadow: 0 0 8px var(--color-ion);
+}
+
+/* The dashboard's charts. */
+.chart {
+  --cut: 24px;
+  padding: 1px;
+  background: linear-gradient(135deg, var(--color-ion), var(--color-border) 30%, var(--color-border) 70%, var(--color-plasma));
+}
+
+.chart-plate {
+  background: linear-gradient(180deg, #1b1039, #100923);
+}
+
+.chart-empty {
+  border: 1px solid var(--color-border);
+}
+
+/* The browser draws the open list, so color-scheme keeps it dark. */
+.chart-select {
+  position: relative;
+}
+
+.chart-select select {
+  --hud-cut: 10px;
+  appearance: none;
+  color-scheme: dark;
+  cursor: pointer;
+  padding: 0.6rem 3rem 0.6rem 1.25rem;
+  background: linear-gradient(90deg, var(--color-plasma-deep), var(--color-plasma));
+  font-family: var(--font-hud);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: white;
+}
+
+.chart-select select:hover {
+  background: var(--color-plasma);
+}
+
+.chart-select option {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.chart-select::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  right: 1.25rem;
+  width: 8px;
+  height: 8px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.chart-range {
+  --hud-cut: 7px;
+  min-width: 2.75rem;
+  padding: 0.5rem 0.6rem;
+  font-family: var(--font-hud);
+  font-weight: 600;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.chart-range:hover {
+  background: var(--color-border);
+  color: var(--color-text);
+}
+
+.chart-range[aria-pressed="true"] {
+  background: var(--color-ion);
+  color: var(--color-hull-ink);
+}
+
+.chart-date {
+  --hud-cut: 7px;
+  color-scheme: dark;
+  padding: 0.45rem 0.9rem;
+  background: #2c1b5c;
+  font-family: var(--font-hud);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.chart-date:hover {
+  background: var(--color-border);
+}
+
+.plot {
+  --line: var(--color-ion);
+  /* A finger can still scroll the page past the chart. */
+  touch-action: pan-y;
+}
+
+.plot[data-danger="true"] {
+  --line: var(--color-danger);
+}
+
+.plot:has(.plot-keys:focus-visible) {
+  outline: 2px solid var(--color-ion);
+  outline-offset: 4px;
+}
+
+.plot-keys {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plot-grid {
+  position: absolute;
+  inset: 16px 12px 32px 64px;
+  opacity: 0;
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  /* --x and --y are measured from .plot, so take off this box's offset. */
+  mask-image: radial-gradient(
+    circle 180px at calc(var(--x, 0px) - 64px) calc(var(--y, 0px) - 16px),
+    rgb(0 0 0 / 0.3),
+    transparent
+  );
+  transition: opacity 0.35s;
+}
+
+.plot:hover .plot-grid {
+  opacity: 1;
+}
+
+.plot-tick {
+  fill: var(--color-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plot-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px var(--line));
+  stroke-dasharray: 1;
+  animation: plot-draw 0.9s ease-out;
+}
+
+.plot-area {
+  animation: plot-fade 0.9s ease-in;
+}
+
+.plot-dot {
+  fill: var(--line);
+  stroke: #100923;
+  stroke-width: 2;
+}
+
+.plot-tip {
+  position: absolute;
+  top: 24px;
+  padding: 0.5rem 0.875rem;
+  border-left: 2px solid var(--line);
+  background: rgb(12 7 25 / 0.92);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Cash flow: bars up for income, bars down for expenses, and a line for the difference. */
+.flow-bar,
+.flow-mark {
+  --mark: var(--color-ion);
+  fill: var(--mark);
+}
+
+:is(.flow-bar, .flow-mark)[data-mark="expenses"] {
+  --mark: var(--color-danger);
+}
+
+.flow-mark {
+  width: 10px;
+  height: 10px;
+  background: var(--mark);
+}
+
+.flow-mark[data-mark="net"] {
+  --mark: white;
+  width: 16px;
+  height: 2px;
+}
+
+.flow-bars {
+  filter: drop-shadow(0 0 5px rgb(77 238 255 / 0.25));
+  animation: flow-grow 0.6s ease-out;
+}
+
+.flow-column {
+  fill: rgb(122 79 255 / 0.18);
+}
+
+/* The dark line under the white one keeps it readable where it crosses a bar. */
+.flow-line,
+.flow-line-gap {
+  fill: none;
+  stroke: white;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.flow-line-gap {
+  stroke: #150c2e;
+  stroke-width: 6;
+}
+
+.flow-reveal {
+  animation: flow-reveal 0.9s ease-out;
+}
+
+.flow-dot {
+  fill: white;
+  stroke: #150c2e;
+  stroke-width: 2;
+}
+
+@keyframes flow-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes flow-reveal {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes plot-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes plot-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-body,
+  .stat:hover .stat-body {
+    transform: none;
+    transition: none;
+  }
+
+  .btn,
+  .btn:not(:disabled):active {
+    scale: none;
+    transition: none;
+  }
+
+  .btn::after {
+    display: none;
+  }
+
+  .record,
+  .record-icon {
+    transition: none;
+  }
+
+  .plot-line,
+  .plot-area,
+  .flow-bars,
+  .flow-reveal {
+    animation: none;
+  }
+
+  .hud::after {
+    animation: none;
+  }
+
+  .hud-menu-button,
+  .hud-burger span,
+  .hud-menu {
+    transition: none;
+  }
+}
