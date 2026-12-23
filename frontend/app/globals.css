@@ -5,7 +5,6 @@
   --color-bg: #0c0719;
   --color-surface: #25174c;
   --color-border: #3e267f;
-  --color-primary-hover: #5635b2;
   --color-primary: #6f44e5;
   --color-text: #f4f1ff;
   --color-muted: #b9addf;
@@ -26,8 +25,7 @@ body {
   color: var(--color-text);
 }
 
-/* Header. Unlayered on purpose: these must beat Button's rounded corners and focus ring,
-   because clip-path cuts off anything drawn outside the shape. */
+/* Header */
 .hud {
   --hud-cut: 10px;
   background: linear-gradient(90deg, var(--color-plasma-deep), var(--color-plasma));
@@ -72,7 +70,9 @@ body {
   );
 }
 
-.hud-cut:focus-visible {
+/* Drawn inside the shape: clip-path cuts off anything outside it. */
+.hud-cut:focus-visible,
+.btn:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -5px;
 }
@@ -139,13 +139,19 @@ body {
   }
 }
 
-/* Stat cards. Three layers: .stat takes the pointer, .stat-body leans, .stat-plate is the face.
-   The glow is a drop-shadow on .stat-body because clip-path would cut a box-shadow off. */
-.stat {
+/* Plates: the lit, cut-corner surface of the stat cards (.stat) and of the rows in a list (.record).
+   The wrapper takes the pointer and sets the colors; the .plate inside it is the face.
+   Glows are drop-shadows on something around .plate because clip-path would cut a box-shadow off. */
+.stat,
+.record {
   --cut: 14px;
   --light: var(--color-ion);
   --edge: var(--color-border);
   --face: linear-gradient(160deg, #2c1b5c, #170d33 75%);
+}
+
+/* Stat cards. .stat stays flat and .stat-body leans. */
+.stat {
   perspective: 800px;
 }
 
@@ -166,8 +172,13 @@ body {
 }
 
 /* Cut on the same two corners as the header's buttons. */
-.stat-plate,
-.stat-plate::before,
+.plate,
+.plate::before,
+.btn,
+.btn::before,
+.record-icon,
+.modal,
+.panel::before,
 .analytics,
 .analytics-plate {
   clip-path: polygon(
@@ -181,27 +192,27 @@ body {
 }
 
 /* The plate's own background is the edge: the face covers all but its outermost pixel. */
-.stat-plate {
+.plate {
   position: relative;
   isolation: isolate;
   height: 100%;
   background: var(--edge);
 }
 
-.stat-plate::before,
-.stat-plate::after {
+.plate::before,
+.plate::after {
   content: "";
   position: absolute;
   z-index: -1;
 }
 
-.stat-plate::before {
+.plate::before {
   inset: 1px;
   background: var(--face);
 }
 
 /* A fine grid that only shows in the light around the pointer. */
-.stat-plate::after {
+.plate::after {
   inset: 0;
   opacity: 0;
   background-image:
@@ -220,13 +231,191 @@ body {
     transition-duration: 0.12s, 0.35s;
   }
 
-  .stat:hover .stat-plate {
+  :is(.stat, .record):hover .plate {
     background: radial-gradient(circle 200px at var(--x, 50%) var(--y, 50%), var(--light), var(--edge));
   }
 
-  .stat:hover .stat-plate::after {
+  :is(.stat, .record):hover .plate::after {
     opacity: 1;
   }
+
+  .record:hover {
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--light) 25%, transparent));
+  }
+
+  .record:hover .record-icon {
+    background: var(--light);
+    color: var(--color-hull-ink);
+  }
+
+  .btn:not(:disabled):hover::after {
+    translate: 100%;
+    transition: translate 0.45s ease-out;
+  }
+
+  .btn[data-variant="primary"]:not(:disabled):hover {
+    --edge: var(--color-ion);
+  }
+
+  .btn[data-variant="secondary"]:not(:disabled):hover {
+    --edge: var(--color-ion);
+    --face: #33206b;
+  }
+
+  .btn[data-variant="danger"]:not(:disabled):hover {
+    --edge: var(--color-danger);
+    --face: #4a1d3f;
+  }
+
+  .btn[data-variant="hud"]:not(:disabled):hover {
+    --edge: rgb(12 7 25 / 0.7);
+  }
+}
+
+/* Records. The bar on the left and the icon carry the row's tone. */
+.record {
+  --cut: 12px;
+  --face: linear-gradient(90deg, #271852, #170d33 60%);
+  transition: filter 0.25s ease-out;
+}
+
+.record[data-tone="loss"] {
+  --light: var(--color-danger);
+}
+
+.record[data-tone="quiet"] {
+  --light: var(--color-muted);
+}
+
+.record .plate {
+  border-left: 3px solid var(--light);
+}
+
+.record-icon {
+  --cut: 8px;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  background: color-mix(in srgb, var(--light) 16%, transparent);
+  color: var(--light);
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+
+/* Buttons. Like a plate, the background is the edge and ::before is the face; ::after is the glint that crosses on hover. */
+.btn {
+  --cut: 9px;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.1rem;
+  background: var(--edge);
+  font-family: var(--font-hud);
+  font-weight: 600;
+  cursor: pointer;
+  transition: scale 0.12s ease-out;
+}
+
+.btn::before,
+.btn::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+}
+
+.btn::before {
+  inset: 1px;
+  background: var(--face);
+}
+
+.btn::after {
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgb(255 255 255 / 0.3) 50%, transparent 65%);
+  translate: -100%;
+}
+
+.btn:not(:disabled):active {
+  scale: 0.96;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.btn[data-variant="primary"] {
+  --edge: var(--color-plasma);
+  --face: linear-gradient(90deg, var(--color-plasma-deep), var(--color-plasma));
+  color: white;
+}
+
+.btn[data-variant="secondary"] {
+  --edge: #5f45ad;
+  --face: #1b1040;
+  color: var(--color-text);
+}
+
+.btn[data-variant="danger"] {
+  --edge: color-mix(in srgb, var(--color-danger) 55%, #1b1040);
+  --face: #27122f;
+  color: var(--color-danger);
+}
+
+/* On the lit header, so it's a see-through dark shape with no face. */
+.btn[data-variant="hud"] {
+  --edge: rgb(12 7 25 / 0.45);
+  --face: none;
+  color: white;
+}
+
+/* Panels and modals hold forms. The edge is a border; the first two gradients draw it along the cut corners. */
+.panel,
+.modal {
+  --cut: 18px;
+}
+
+.panel {
+  position: relative;
+}
+
+.panel > * {
+  position: relative;
+}
+
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.panel::before,
+.modal {
+  --corner: calc(var(--cut) * 0.7072 + 1px);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(135deg, var(--color-plasma) var(--corner), transparent 0) border-box,
+    linear-gradient(-45deg, var(--color-plasma) var(--corner), transparent 0) border-box,
+    linear-gradient(180deg, #25174c, #170d33) padding-box,
+    linear-gradient(var(--color-plasma), var(--color-plasma)) border-box;
+}
+
+/* Bars that compare parts of a total. */
+.share {
+  height: 6px;
+  background: rgb(12 7 25 / 0.55);
+}
+
+.share > div {
+  height: 100%;
+  min-width: 2px;
+  background: var(--color-ion);
+  box-shadow: 0 0 8px var(--color-ion);
 }
 
 /* Analytics. */
@@ -400,6 +589,21 @@ body {
   .stat-body,
   .stat:hover .stat-body {
     transform: none;
+    transition: none;
+  }
+
+  .btn,
+  .btn:not(:disabled):active {
+    scale: none;
+    transition: none;
+  }
+
+  .btn::after {
+    display: none;
+  }
+
+  .record,
+  .record-icon {
     transition: none;
   }
 

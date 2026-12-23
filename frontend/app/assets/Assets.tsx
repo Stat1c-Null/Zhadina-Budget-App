@@ -4,7 +4,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
+import { FormButtons } from "@/components/FormButtons";
+import type { IconName } from "@/components/Icon";
+import { Panel } from "@/components/Panel";
+import { RecordList, RecordRow } from "@/components/RecordRow";
 import { SelectField } from "@/components/SelectField";
+import { StatCard, StatValue } from "@/components/StatCard";
 import { TextField } from "@/components/TextField";
 import {
   ApiError,
@@ -17,6 +22,7 @@ import {
   type FieldErrors,
 } from "@/lib/api";
 import { money } from "@/lib/money";
+import { toCents } from "@/lib/totals";
 
 // Also sets the order of the options in the form.
 const ASSET_TYPE_LABELS: Record<AssetType, string> = {
@@ -27,6 +33,16 @@ const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   Jewelry: "Jewelry",
   Collectibles: "Collectibles",
   Other: "Other",
+};
+
+const ASSET_TYPE_ICONS: Record<AssetType, IconName> = {
+  Vehicle: "car",
+  RealEstate: "house",
+  Electronics: "laptop",
+  Furniture: "sofa",
+  Jewelry: "gem",
+  Collectibles: "star",
+  Other: "box",
 };
 
 const NEW_ASSET = "new";
@@ -71,28 +87,28 @@ function AssetList() {
     return <p className="text-muted">Loading…</p>;
   }
 
-  // Summed in whole cents: adding decimal dollars directly drifts (0.1 + 0.2 !== 0.3).
-  const totalCents = assets.reduce((sum, asset) => sum + Math.round(asset.value * 100), 0);
-
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">Assets</h1>
-        {editing !== NEW_ASSET && <Button onClick={() => setEditing(NEW_ASSET)}>Add asset</Button>}
+        {editing !== NEW_ASSET && (
+          <Button icon="plus" onClick={() => setEditing(NEW_ASSET)}>
+            Add asset
+          </Button>
+        )}
       </div>
 
       {assets.length > 0 && (
-        <section aria-label="Total value" className="mt-8 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-border bg-surface px-6 py-4">
-            <p className="text-sm text-muted">Total value</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums break-words">{money.format(totalCents / 100)}</p>
-          </div>
+        <section aria-label="Total value" className="mt-8">
+          <AssetTotal assets={assets} />
         </section>
       )}
 
       {editing === NEW_ASSET && (
-        <section aria-label="Add asset" className="mt-8 rounded-2xl border border-border bg-surface p-6">
-          <AssetForm onSaved={onSaved} onCancel={() => setEditing(null)} />
+        <section aria-label="Add asset" className="mt-8">
+          <Panel>
+            <AssetForm onSaved={onSaved} onCancel={() => setEditing(null)} />
+          </Panel>
         </section>
       )}
 
@@ -103,69 +119,75 @@ function AssetList() {
       )}
 
       {assets.length > 0 && (
-        <ul className="mt-8 divide-y divide-border rounded-2xl border border-border bg-surface">
+        <RecordList label="Your assets">
           {assets.map((asset) => (
-            <li key={asset.id} className="px-6 py-4">
+            <li key={asset.id}>
               {editing === asset.id ? (
-                <AssetForm asset={asset} onSaved={onSaved} onCancel={() => setEditing(null)} />
+                <Panel>
+                  <AssetForm asset={asset} onSaved={onSaved} onCancel={() => setEditing(null)} />
+                </Panel>
               ) : (
                 <AssetRow asset={asset} onEdit={() => setEditing(asset.id)} onDeleted={() => onDeleted(asset.id)} />
               )}
             </li>
           ))}
-        </ul>
+        </RecordList>
       )}
     </>
   );
 }
 
-function AssetRow({ asset, onEdit, onDeleted }: { asset: Asset; onEdit: () => void; onDeleted: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function onDelete() {
-    setBusy(true);
-    setError(null);
-    try {
-      await deleteAsset(asset.id);
-      onDeleted();
-    } catch (caught) {
-      setError(errorMessage(caught));
-      setBusy(false);
-    }
-  }
+// What everything is worth, and how much of it each type makes up, largest first.
+function AssetTotal({ assets }: { assets: Asset[] }) {
+  // Summed in whole cents: adding decimal dollars directly drifts (0.1 + 0.2 !== 0.3).
+  const byType = new Map<AssetType, number>();
+  for (const { type, value } of assets) byType.set(type, (byType.get(type) ?? 0) + toCents(value));
+  const parts = [...byType].sort(([, a], [, b]) => b - a);
+  const total = parts.reduce((sum, [, cents]) => sum + cents, 0);
 
   return (
-    <>
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1 basis-40">
-          <p className="font-medium break-words">{asset.name}</p>
-          <p className="text-sm text-muted">{ASSET_TYPE_LABELS[asset.type]}</p>
+    <StatCard label="Total value" lead>
+      <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
+        <div>
+          <StatValue>{money.format(total / 100)}</StatValue>
+          <p className="mt-1 text-sm">
+            {assets.length} {assets.length === 1 ? "asset" : "assets"}
+          </p>
         </div>
-        <span className="text-xl tabular-nums">{money.format(asset.value)}</span>
-        {confirming ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="danger" onClick={onDelete} disabled={busy}>
-              {busy ? "Deleting…" : "Confirm delete"}
-            </Button>
-            <Button variant="secondary" onClick={() => setConfirming(false)} disabled={busy}>
-              Keep
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={onEdit} aria-label={`Edit ${asset.name}`}>
-              Edit
-            </Button>
-            <Button variant="secondary" onClick={() => setConfirming(true)} aria-label={`Delete ${asset.name}`}>
-              Delete
-            </Button>
-          </div>
+        {/* With one type the breakdown would only repeat the total. */}
+        {parts.length > 1 && (
+          <ul aria-label="Value by type" className="grid gap-3">
+            {parts.map(([type, cents]) => (
+              <li key={type}>
+                <div className="mb-1 flex flex-wrap justify-between gap-x-4 text-sm">
+                  <span>{ASSET_TYPE_LABELS[type]}</span>
+                  <span className="tabular-nums">{money.format(cents / 100)}</span>
+                </div>
+                <div className="share">
+                  <div style={{ width: `${total > 0 ? (cents / total) * 100 : 0}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
-    </>
+    </StatCard>
+  );
+}
+
+function AssetRow({ asset, onEdit, onDeleted }: { asset: Asset; onEdit: () => void; onDeleted: () => void }) {
+  return (
+    <RecordRow
+      icon={ASSET_TYPE_ICONS[asset.type]}
+      title={asset.name}
+      details={ASSET_TYPE_LABELS[asset.type]}
+      amount={money.format(asset.value)}
+      onEdit={onEdit}
+      onDelete={async () => {
+        await deleteAsset(asset.id);
+        onDeleted();
+      }}
+    />
   );
 }
 
@@ -249,16 +271,9 @@ function AssetForm({
         />
       </div>
 
-      {formError && <ErrorMessage>{formError}</ErrorMessage>}
-
-      <div className="flex items-center gap-2">
-        <Button type="submit" disabled={busy}>
-          {busy ? "Saving…" : asset ? "Save changes" : "Add asset"}
-        </Button>
-        <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
-      </div>
+      <FormButtons formError={formError} busy={busy} onCancel={onCancel}>
+        {asset ? "Save changes" : "Add asset"}
+      </FormButtons>
     </form>
   );
 }

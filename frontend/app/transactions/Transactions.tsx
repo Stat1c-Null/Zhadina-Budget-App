@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
+import { FormButtons } from "@/components/FormButtons";
+import type { IconName } from "@/components/Icon";
 import { Modal } from "@/components/Modal";
+import { RecordList, RecordRow, type Tone } from "@/components/RecordRow";
 import { SelectField } from "@/components/SelectField";
 import { TextField } from "@/components/TextField";
 import { netBalance } from "@/lib/accounts";
@@ -36,6 +39,13 @@ import {
 } from "@/lib/transactions";
 
 const ENTRY_KINDS: EntryKind[] = ["Expense", "Income"];
+
+// How each kind reads in the history: money out, money in, or money that only moved.
+const KIND_LOOKS = {
+  Expense: { icon: "arrowOut", tone: "loss", sign: "-" },
+  Income: { icon: "arrowIn", tone: "gain", sign: "+" },
+  Transfer: { icon: "swap", tone: "quiet", sign: "" },
+} satisfies Record<Transaction["kind"], { icon: IconName; tone: Tone; sign: string }>;
 
 // Which modal is open. `transaction` is set when editing. Only one is mounted at a time, which keeps field ids unique.
 type OpenModal = { form: "entry" | "transfer"; transaction?: Transaction } | null;
@@ -96,10 +106,15 @@ function TransactionList() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">Transactions</h1>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setModal({ form: "entry" })} disabled={accounts.length === 0}>
+          <Button icon="plus" onClick={() => setModal({ form: "entry" })} disabled={accounts.length === 0}>
             Add transaction
           </Button>
-          <Button variant="secondary" onClick={() => setModal({ form: "transfer" })} disabled={accounts.length < 2}>
+          <Button
+            variant="secondary"
+            icon="swap"
+            onClick={() => setModal({ form: "transfer" })}
+            disabled={accounts.length < 2}
+          >
             Transfer
           </Button>
         </div>
@@ -121,9 +136,9 @@ function TransactionList() {
       )}
 
       {transactions.length > 0 && (
-        <ul aria-label="Transaction history" className="mt-8 divide-y divide-border rounded-2xl border border-border bg-surface">
+        <RecordList label="Transaction history">
           {transactions.map((transaction) => (
-            <li key={transaction.id} className="px-6 py-4">
+            <li key={transaction.id}>
               <TransactionRow
                 transaction={transaction}
                 accountName={accountName}
@@ -134,7 +149,7 @@ function TransactionList() {
               />
             </li>
           ))}
-        </ul>
+        </RecordList>
       )}
 
       {modal?.form === "entry" && (
@@ -182,68 +197,31 @@ function TransactionRow({
   onEdit: () => void;
   onDeleted: (changed: Account[]) => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const { kind, amount, category, description } = transaction;
   const categoryLabel = category ? CATEGORY_LABELS[category] : null;
-  const title = description ?? categoryLabel ?? KIND_LABELS[kind];
   const where =
     kind === "Transfer"
       ? `${accountName(transaction.accountId)} → ${accountName(transaction.toAccountId)}`
       : accountName(transaction.accountId);
   // The category is already the title when there's no description.
   const details = [formatDate(transaction.date), where, description && categoryLabel].filter(Boolean).join(" · ");
-  const shown =
-    kind === "Expense" ? money.format(-amount) : kind === "Income" ? `+${money.format(amount)}` : money.format(amount);
-
-  async function onDelete() {
-    setBusy(true);
-    setError(null);
-    try {
-      onDeleted((await deleteTransaction(transaction.id)).accounts);
-    } catch (caught) {
-      setError(errorMessage(caught));
-      setBusy(false);
-    }
-  }
+  const { icon, tone, sign } = KIND_LOOKS[kind];
 
   return (
-    <>
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1 basis-48">
-          <p className="font-medium break-words">{title}</p>
-          <p className="text-sm text-muted">
-            {kind !== "Expense" && <span className="sr-only">{KIND_LABELS[kind]} · </span>}
-            {details}
-          </p>
-        </div>
-        <span className={`text-xl tabular-nums ${kind === "Expense" ? "text-danger" : kind === "Transfer" ? "text-muted" : ""}`}>
-          {shown}
-        </span>
-        {confirming ? (
-          <div className="flex items-center gap-2">
-            <Button variant="danger" onClick={onDelete} disabled={busy}>
-              {busy ? "Deleting…" : "Confirm delete"}
-            </Button>
-            <Button variant="secondary" onClick={() => setConfirming(false)} disabled={busy}>
-              Keep
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={onEdit} aria-label={`Edit ${title}`}>
-              Edit
-            </Button>
-            <Button variant="secondary" onClick={() => setConfirming(true)} aria-label={`Delete ${title}`}>
-              Delete
-            </Button>
-          </div>
-        )}
-      </div>
-    </>
+    <RecordRow
+      icon={icon}
+      title={description ?? categoryLabel ?? KIND_LABELS[kind]}
+      details={
+        <>
+          {kind !== "Expense" && <span className="sr-only">{KIND_LABELS[kind]} · </span>}
+          {details}
+        </>
+      }
+      amount={`${sign}${money.format(amount)}`}
+      tone={tone}
+      onEdit={onEdit}
+      onDelete={async () => onDeleted((await deleteTransaction(transaction.id)).accounts)}
+    />
   );
 }
 
@@ -530,31 +508,5 @@ function FieldErrorList({ id, errors }: { id: string; errors?: string[] }) {
         <li key={error}>{error}</li>
       ))}
     </ul>
-  );
-}
-
-function FormButtons({
-  formError,
-  busy,
-  onCancel,
-  children,
-}: {
-  formError: string | null;
-  busy: boolean;
-  onCancel: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      {formError && <ErrorMessage>{formError}</ErrorMessage>}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={busy}>
-          {busy ? "Saving…" : children}
-        </Button>
-        <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
-      </div>
-    </>
   );
 }

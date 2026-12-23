@@ -62,7 +62,7 @@ export function AppHeader({ user, onSignOut }: { user: User | null; onSignOut: (
       {user && (
         <div className="flex min-w-0 items-center gap-4">
           <span className="hidden max-w-64 truncate text-sm text-white sm:inline">{user.email}</span>
-          <Button variant="hud" className="hud-cut shrink-0 font-hud" onClick={onSignOut}>
+          <Button variant="hud" className="shrink-0" onClick={onSignOut}>
             Sign out
           </Button>
         </div>

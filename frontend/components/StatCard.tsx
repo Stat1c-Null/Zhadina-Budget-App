@@ -1,20 +1,18 @@
 "use client";
 
 import type { PointerEvent, ReactNode } from "react";
+import { lightUnderPointer } from "@/lib/pointer";
 
 const MAX_TILT_DEGREES = 5;
+// Wider cards lean less, so their far edge doesn't swing further than a normal card's.
+const FULL_TILT_WIDTH = 400;
 
-// Tells the CSS where the pointer is, so the edge and the grid light up under it and the card leans toward it.
-// Written straight to the element: a React render per pointer move would be wasted work.
+// Lights the card under the pointer and leans it that way.
 function onPointerMove(event: PointerEvent<HTMLDivElement>) {
-  const card = event.currentTarget;
-  const box = card.getBoundingClientRect();
-  const x = (event.clientX - box.left) / box.width;
-  const y = (event.clientY - box.top) / box.height;
-  card.style.setProperty("--x", `${x * 100}%`);
-  card.style.setProperty("--y", `${y * 100}%`);
-  card.style.setProperty("--tilt-x", `${(0.5 - y) * 2 * MAX_TILT_DEGREES}deg`);
-  card.style.setProperty("--tilt-y", `${(x - 0.5) * 2 * MAX_TILT_DEGREES}deg`);
+  const { x, y, width } = lightUnderPointer(event);
+  const tilt = 2 * MAX_TILT_DEGREES * Math.min(1, FULL_TILT_WIDTH / width);
+  event.currentTarget.style.setProperty("--tilt-x", `${(0.5 - y) * tilt}deg`);
+  event.currentTarget.style.setProperty("--tilt-y", `${(x - 0.5) * tilt}deg`);
 }
 
 // One figure. `lead` is for the one that sums up the others. Its styles are under "Stat cards" in globals.css.
@@ -34,8 +32,8 @@ export function StatCard({
     // and the card would flicker.
     <div className="stat" data-lead={lead} data-negative={negative} onPointerMove={onPointerMove}>
       <div className="stat-body">
-        <div className="stat-plate px-6 py-5">
-          <p className="text-sm text-muted">{label}</p>
+        <div className="plate px-6 py-5">
+          <p className={`text-sm ${lead ? "text-text" : "text-muted"}`}>{label}</p>
           {children}
         </div>
       </div>

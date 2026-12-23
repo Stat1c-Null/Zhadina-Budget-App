@@ -5,7 +5,11 @@ import { AccountTotals } from "@/components/AccountTotals";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
+import { FormButtons } from "@/components/FormButtons";
 import { HelpTip } from "@/components/HelpTip";
+import type { IconName } from "@/components/Icon";
+import { Panel } from "@/components/Panel";
+import { RecordList, RecordRow } from "@/components/RecordRow";
 import { SelectField } from "@/components/SelectField";
 import { TextField } from "@/components/TextField";
 import { netBalance } from "@/lib/accounts";
@@ -34,6 +38,17 @@ const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   Retirement401k: "401(k)",
   CreditCard: "Credit card",
   Other: "Other",
+};
+
+const ACCOUNT_TYPE_ICONS: Record<AccountType, IconName> = {
+  Bank: "bank",
+  Cash: "cash",
+  Investment: "growth",
+  RothIra: "hourglass",
+  TraditionalIra: "hourglass",
+  Retirement401k: "hourglass",
+  CreditCard: "card",
+  Other: "box",
 };
 
 // The purposes that get a checkbox, in form order. Spending has none: it's what an account is with neither ticked.
@@ -96,14 +111,20 @@ function AccountList() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">Accounts</h1>
-        {editing !== NEW_ACCOUNT && <Button onClick={() => setEditing(NEW_ACCOUNT)}>Add account</Button>}
+        {editing !== NEW_ACCOUNT && (
+          <Button icon="plus" onClick={() => setEditing(NEW_ACCOUNT)}>
+            Add account
+          </Button>
+        )}
       </div>
 
       {(accounts.length > 0 || assets.length > 0) && <AccountTotals accounts={accounts} assets={assets} />}
 
       {editing === NEW_ACCOUNT && (
-        <section aria-label="Add account" className="mt-8 rounded-2xl border border-border bg-surface p-6">
-          <AccountForm onSaved={onSaved} onCancel={() => setEditing(null)} />
+        <section aria-label="Add account" className="mt-8">
+          <Panel>
+            <AccountForm onSaved={onSaved} onCancel={() => setEditing(null)} />
+          </Panel>
         </section>
       )}
 
@@ -112,11 +133,13 @@ function AccountList() {
       )}
 
       {accounts.length > 0 && (
-        <ul className="mt-8 divide-y divide-border rounded-2xl border border-border bg-surface">
+        <RecordList label="Your accounts">
           {accounts.map((account) => (
-            <li key={account.id} className="px-6 py-4">
+            <li key={account.id}>
               {editing === account.id ? (
-                <AccountForm account={account} onSaved={onSaved} onCancel={() => setEditing(null)} />
+                <Panel>
+                  <AccountForm account={account} onSaved={onSaved} onCancel={() => setEditing(null)} />
+                </Panel>
               ) : (
                 <AccountRow
                   account={account}
@@ -126,7 +149,7 @@ function AccountList() {
               )}
             </li>
           ))}
-        </ul>
+        </RecordList>
       )}
     </>
   );
@@ -141,59 +164,24 @@ function AccountRow({
   onEdit: () => void;
   onDeleted: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const marked = MARKED_PURPOSES.find(({ purpose }) => purpose === account.purpose);
+  // Shown the way it counts in the totals, so a credit card reads as money owed.
   const net = netBalance(account);
 
-  async function onDelete() {
-    setBusy(true);
-    setError(null);
-    try {
-      await deleteAccount(account.id);
-      onDeleted();
-    } catch (caught) {
-      setError(errorMessage(caught));
-      setBusy(false);
-    }
-  }
-
   return (
-    <>
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1 basis-40">
-          <p className="font-medium break-words">{account.name}</p>
-          <p className="text-sm text-muted">
-            {ACCOUNT_TYPE_LABELS[account.type]}
-            {marked && ` · ${marked.label}`}
-          </p>
-        </div>
-        {/* Shown the way it counts in the totals, so a credit card reads as money owed. */}
-        <span className={`text-xl tabular-nums ${net < 0 ? "text-danger" : ""}`}>{money.format(net)}</span>
-        {confirming ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted">Its transactions are deleted too.</span>
-            <Button variant="danger" onClick={onDelete} disabled={busy}>
-              {busy ? "Deleting…" : "Confirm delete"}
-            </Button>
-            <Button variant="secondary" onClick={() => setConfirming(false)} disabled={busy}>
-              Keep
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={onEdit} aria-label={`Edit ${account.name}`}>
-              Edit
-            </Button>
-            <Button variant="secondary" onClick={() => setConfirming(true)} aria-label={`Delete ${account.name}`}>
-              Delete
-            </Button>
-          </div>
-        )}
-      </div>
-    </>
+    <RecordRow
+      icon={ACCOUNT_TYPE_ICONS[account.type]}
+      title={account.name}
+      details={[ACCOUNT_TYPE_LABELS[account.type], marked?.label].filter(Boolean).join(" · ")}
+      amount={money.format(net)}
+      tone={net < 0 ? "loss" : "plain"}
+      deleteNote="Its transactions are deleted too."
+      onEdit={onEdit}
+      onDelete={async () => {
+        await deleteAccount(account.id);
+        onDeleted();
+      }}
+    />
   );
 }
 
@@ -337,16 +325,9 @@ function AccountForm({
         ) : null}
       </fieldset>
 
-      {formError && <ErrorMessage>{formError}</ErrorMessage>}
-
-      <div className="flex items-center gap-2">
-        <Button type="submit" disabled={busy}>
-          {busy ? "Saving…" : account ? "Save changes" : "Add account"}
-        </Button>
-        <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
-      </div>
+      <FormButtons formError={formError} busy={busy} onCancel={onCancel}>
+        {account ? "Save changes" : "Add account"}
+      </FormButtons>
     </form>
   );
 }

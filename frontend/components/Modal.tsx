@@ -38,7 +38,7 @@ export function Modal({
       ref={dialog}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-text backdrop:bg-bg/80"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto modal p-6 text-text backdrop:bg-bg/80"
     >
       <h2 id={titleId} className="mb-4 text-xl font-semibold">
         {title}
