@@ -10,6 +10,7 @@ import { formatDate, localToday } from "@/lib/transactions";
 import {
   AmountAxis,
   ChartEmpty,
+  ChartNote,
   ChartSection,
   ChartTable,
   ChartTip,
@@ -107,10 +108,10 @@ export function Analytics({
         <>
           <Summary points={points} growthIsGood={growthIsGood} />
           <Plot key={metric} label={label} points={points} danger={!growthIsGood} />
-          <p className="mt-5 max-w-[75ch] text-sm text-muted">
+          <ChartNote>
             Worked out from your transactions. Balances you typed in and the value of things you own are only known
             as they are today, so changing one moves the whole line.
-          </p>
+          </ChartNote>
           <PointTable label={label} points={points} />
         </>
       )}

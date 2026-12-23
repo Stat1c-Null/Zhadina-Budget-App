@@ -197,3 +197,16 @@ const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short", year: "nu
 export function formatDayTick(day: number, months: boolean): string {
   return (months ? monthFormat : dayFormat).format(day * 86_400_000);
 }
+
+// How a chart's numbers are worked out, for whoever wants to know. Closed until asked for.
+export function ChartNote({ children }: { children: ReactNode }) {
+  return (
+    <details className="group mt-5 text-sm text-muted">
+      <summary className="w-fit cursor-pointer list-none rounded underline decoration-plasma underline-offset-4 hover:text-text hover:decoration-ion focus-visible:outline-2 focus-visible:outline-ion [&::-webkit-details-marker]:hidden">
+        <span className="group-open:hidden">Show more</span>
+        <span className="hidden group-open:inline">Show less</span>
+      </summary>
+      <p className="mt-2 max-w-[75ch]">{children}</p>
+    </details>
+  );
+}

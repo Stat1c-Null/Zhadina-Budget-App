@@ -10,6 +10,7 @@ import { formatDate, formatDates, localToday } from "@/lib/transactions";
 import {
   AmountAxis,
   ChartEmpty,
+  ChartNote,
   ChartSection,
   ChartTable,
   ChartTip,
@@ -154,10 +155,10 @@ function Flows({ flows, from, to }: { flows: Flow[] } & Dates) {
       {/* The key drops the picked bar and replays the animation when the dates change. */}
       <Bars key={`${from} ${to}`} flows={flows} withLine={withLine} />
 
-      <p className="mt-5 max-w-[75ch] text-sm text-muted">
+      <ChartNote>
         Counts the income and expenses you recorded. Transfers between your accounts and balances you typed in aren’t
         part of it.
-      </p>
+      </ChartNote>
       <ChartTable
         label="Income and expenses by date"
         columns={["Dates", "Income", "Expenses", "Difference"]}
