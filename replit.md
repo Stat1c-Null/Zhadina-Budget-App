@@ -1,45 +1,30 @@
-# [Project name]
+# Zhadina Budget
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A personal budgeting app: accounts, assets, transactions, cash flow and net worth, behind email and password sign-in.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
+- Web app: `artifacts/zhadina-budget` (React + Vite), served at `/`
+- API: `artifacts/api-server/dotnet/Zhadina.Api` (ASP.NET Core 10), served at `/api`
+- `dotnet test artifacts/api-server/dotnet/Zhadina.Api.Tests` — API tests; needs a local PostgreSQL
+- `pnpm --filter @workspace/zhadina-budget run typecheck` — typecheck the web app
 - Required env: `DATABASE_URL` — Postgres connection string
 
-## Stack
+## Database: read this first
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- The C# API owns the schema. It applies EF Core migrations when it starts, in development and production.
+- **Never run `drizzle-kit push`.** The Drizzle schema in `lib/db` is empty, so a push deletes every table.
+- `replitManagedMigrations = false` in `.replit` must stay, or publishing breaks the API's migrations.
 
-## Where things live
+## Template leftovers, not part of the app
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+`artifacts/api-server/src` and `build.mjs` (an Express server), `lib/*`, and `artifacts/mockup-sandbox` came with the
+workspace template. Nothing in production uses them. Don't add features there.
 
-## Architecture decisions
+## Security decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
-
-## Product
-
-_Describe the high-level user-facing capabilities of this app once they exist._
-
-## User preferences
-
-_Populate as you build — explicit user instructions worth remembering across sessions._
-
-## Gotchas
-
-_Populate as you build — sharp edges, "always run X before Y" rules._
-
-## Pointers
-
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- Session cookies are HttpOnly, SameSite=Lax and Secure in production. The keys that encrypt them are in the
+  `DataProtectionKeys` table, so they survive restarts and work across instances. Treat that table as a secret.
+- Sign-in and sign-up are rate limited by visitor address, read from `X-Forwarded-For`. See `Program.cs` before
+  changing how requests reach the API.
+- The web app's Content-Security-Policy is in `vite.config.ts`. A new external script, font or API must be added there.

@@ -8,6 +8,11 @@ deploymentTarget = "autoscale"
 args = ["pnpm", "store", "prune"]
 env = { "CI" = "true" }
 
+# The API applies its own EF Core migrations when it starts. If Replit also copied the schema to production,
+# the tables would exist without their migration history and the API would fail to start.
+[deployment.database]
+replitManagedMigrations = false
+
 [workflows]
 runButton = "Project"
 

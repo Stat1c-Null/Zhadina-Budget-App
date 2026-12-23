@@ -45,6 +45,18 @@ yarn-error.log
 testem.log
 /typings
 
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.user
+appsettings.*.local.json
+
+# Local PostgreSQL for Windows dev (scripts/windows/db.ps1)
+.postgres/
+
 # System Files
 .DS_Store
 Thumbs.db

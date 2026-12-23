@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -12,8 +13,17 @@ using Zhadina.Api.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// The largest real request is a transaction, well under 1 KB. Kestrel's default is 30 MB.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
+
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(DatabaseConnection.Resolve(builder.Configuration)));
+
+// Session cookies are encrypted with these keys. On Replit the disk doesn't outlive an instance, so keys kept
+// there would sign everyone out on each restart, and two instances couldn't read each other's cookies.
+builder.Services.AddDataProtection()
+    .SetApplicationName("Zhadina.Api")
+    .PersistKeysToDbContext<AppDbContext>();
 
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
 builder.Services.AddAuthorization();
@@ -38,8 +48,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.Name = "zhadina_auth";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
-    // In production TLS ends at Replit's edge and Next.js proxies to us over plain http,
-    // so SameAsRequest would drop the Secure flag.
+    // In production TLS ends at Replit's edge and requests reach us over plain http,
+    // so SameAsRequest could drop the Secure flag.
     options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
         ? CookieSecurePolicy.SameAsRequest
         : CookieSecurePolicy.Always;
@@ -58,13 +68,31 @@ builder.Services.ConfigureApplicationCookie(options =>
     };
 });
 
-// Only the Next.js process on loopback is trusted to set X-Forwarded-* (the default KnownProxies).
+// The rate limiter needs the visitor's address, which only Replit's router knows. Its own address isn't documented,
+// so in production any peer is trusted; that's safe only while the router is the one way to reach this port.
+// ForwardLimit counts proxies from our end: the last address is the router's word, earlier ones may be made up.
+// If the rejection log below shows a proxy's address instead of a visitor's, raise ForwardedHeaders__ForwardLimit.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    if (builder.Environment.IsDevelopment())
+        return;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+    options.ForwardLimit = builder.Configuration.GetValue("ForwardedHeaders:ForwardLimit", 1);
+});
 
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = (context, _) =>
+    {
+        context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("RateLimiting")
+            .LogWarning("Too many sign-in attempts from {ClientIp}. Addresses left in X-Forwarded-For: {ForwardedFor}",
+                context.HttpContext.Connection.RemoteIpAddress,
+                context.HttpContext.Request.Headers["X-Forwarded-For"].ToString());
+        return ValueTask.CompletedTask;
+    };
     options.AddPolicy(AuthEndpoints.RateLimitPolicy, context =>
     {
         var permitLimit = context.RequestServices.GetRequiredService<IConfiguration>()
@@ -85,6 +113,21 @@ using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
 
 app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
+
+// Set as the response starts, because the exception handler clears headers set earlier.
+app.Use((context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        return Task.CompletedTask;
+    });
+    return next(context);
+});
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRateLimiter();

@@ -9,6 +9,10 @@ public static class AuthEndpoints
 {
     public const string RateLimitPolicy = "auth";
 
+    // The email columns are varchar(256). The password limit only keeps hashing cheap.
+    private const int EmailMaxLength = 256;
+    private const int PasswordMaxLength = 256;
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/auth");
@@ -24,8 +28,8 @@ public static class AuthEndpoints
     private static async Task<Results<Created<UserResponse>, ValidationProblem>> SignUp(
         CredentialsRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn)
     {
-        if (MissingFields(request) is { } missing)
-            return TypedResults.ValidationProblem(missing);
+        if (Validate(request) is { } errors)
+            return TypedResults.ValidationProblem(errors);
 
         var email = request.Email!.Trim();
         var user = new AppUser { UserName = email, Email = email };
@@ -40,8 +44,8 @@ public static class AuthEndpoints
     private static async Task<Results<Ok<UserResponse>, ValidationProblem, ProblemHttpResult>> Login(
         CredentialsRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn)
     {
-        if (MissingFields(request) is { } missing)
-            return TypedResults.ValidationProblem(missing);
+        if (Validate(request) is { } errors)
+            return TypedResults.ValidationProblem(errors);
 
         var email = request.Email!.Trim();
         var result = await signIn.PasswordSignInAsync(email, request.Password!, isPersistent: true, lockoutOnFailure: true);
@@ -75,11 +79,21 @@ public static class AuthEndpoints
             : TypedResults.Ok(new UserResponse(user.Id, user.Email!));
     }
 
-    private static Dictionary<string, string[]>? MissingFields(CredentialsRequest request)
+    // Lengths are checked before Identity sees the values: normalizing or hashing huge input is expensive,
+    // and these two endpoints are open to anyone.
+    private static Dictionary<string, string[]>? Validate(CredentialsRequest request)
     {
         var errors = new Dictionary<string, string[]>();
-        if (string.IsNullOrWhiteSpace(request.Email)) errors["email"] = ["Email is required."];
-        if (string.IsNullOrEmpty(request.Password)) errors["password"] = ["Password is required."];
+        if (string.IsNullOrWhiteSpace(request.Email))
+            errors["email"] = ["Email is required."];
+        else if (request.Email.Length > EmailMaxLength)
+            errors["email"] = [$"Email can't be longer than {EmailMaxLength} characters."];
+
+        if (string.IsNullOrEmpty(request.Password))
+            errors["password"] = ["Password is required."];
+        else if (request.Password.Length > PasswordMaxLength)
+            errors["password"] = [$"Password can't be longer than {PasswordMaxLength} characters."];
+
         return errors.Count > 0 ? errors : null;
     }
 
