@@ -20,6 +20,7 @@ public static class TransactionEndpoints
         var group = app.MapGroup("/api/transactions").RequireAuthorization();
 
         group.MapGet("/", List);
+        group.MapGet("/pages/{page:int:min(1)}", ListPage);
         group.MapPost("/", Create);
         group.MapPut("/{id:guid}", Update);
         group.MapDelete("/{id:guid}", Delete);
@@ -27,18 +28,32 @@ public static class TransactionEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<TransactionResponse>>> List(ClaimsPrincipal principal, AppDbContext db)
+    // The dashboard needs the entire history. Both views use the same ordering, including ties.
+    private static IQueryable<TransactionResponse> History(ClaimsPrincipal principal, AppDbContext db)
     {
         var userId = principal.UserId();
-        var transactions = await db.Transactions
+        return db.Transactions
             .Where(t => t.UserId == userId)
             .OrderByDescending(t => t.Date)
             .ThenByDescending(t => t.CreatedAt)
             .ThenBy(t => t.Id)
             .Select(t => new TransactionResponse(
-                t.Id, t.Kind, t.AccountId, t.ToAccountId, t.Amount, t.Date, t.Category, t.Description))
-            .ToListAsync();
-        return TypedResults.Ok(transactions);
+                t.Id, t.Kind, t.AccountId, t.ToAccountId, t.Amount, t.Date, t.Category, t.Description));
+    }
+
+    private static async Task<Ok<List<TransactionResponse>>> List(ClaimsPrincipal principal, AppDbContext db) =>
+        TypedResults.Ok(await History(principal, db).ToListAsync());
+
+    private static async Task<Ok<TransactionPageResponse>> ListPage(int page, ClaimsPrincipal principal, AppDbContext db)
+    {
+        const int pageSize = 20;
+        var history = History(principal, db);
+        var count = await history.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(count / (double)pageSize));
+        // Deleting the last entry on a page can make that page disappear.
+        page = Math.Min(page, totalPages);
+        var transactions = await history.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return TypedResults.Ok(new TransactionPageResponse(transactions, page, totalPages));
     }
 
     private static async Task<Results<Created<TransactionChangeResponse>, ValidationProblem>> Create(

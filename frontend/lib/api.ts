@@ -81,6 +81,8 @@ export type Transaction = {
   description: string | null;
 };
 
+export type TransactionPage = { transactions: Transaction[]; page: number; totalPages: number };
+
 // accountId is "" and amount null when left empty, so the backend's validation can report them.
 export type TransactionInput = Omit<Transaction, "id" | "amount" | "description"> & {
   amount: number | null;
@@ -152,6 +154,7 @@ export const updateAsset = (id: string, input: AssetInput) => send<Asset>("PUT",
 export const deleteAsset = (id: string) => send<void>("DELETE", `/api/assets/${id}`);
 
 export const listTransactions = () => request<Transaction[]>("/api/transactions");
+export const getTransactionPage = (page: number) => request<TransactionPage>(`/api/transactions/pages/${page}`);
 export const createTransaction = (input: TransactionInput) =>
   send<TransactionChange>("POST", "/api/transactions", input);
 export const updateTransaction = (id: string, input: TransactionInput) =>

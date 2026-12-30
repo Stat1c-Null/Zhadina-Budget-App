@@ -25,6 +25,8 @@ public record TransactionResponse(
     TransactionCategory? Category,
     string? Description);
 
+public record TransactionPageResponse(List<TransactionResponse> Transactions, int Page, int TotalPages);
+
 // Writes answer with the accounts the transaction touches, at their new balances,
 // so the page can update its account list without asking again.
 public record TransactionChangeResponse(TransactionResponse Transaction, List<AccountResponse> Accounts);

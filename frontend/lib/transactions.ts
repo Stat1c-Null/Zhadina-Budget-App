@@ -1,4 +1,4 @@
-import type { Account, Transaction, TransactionCategory, TransactionKind } from "@/lib/api";
+import type { Account, TransactionCategory, TransactionKind } from "@/lib/api";
 
 export type EntryKind = Exclude<TransactionKind, "Transfer">;
 
@@ -70,12 +70,6 @@ export function formatDate(date: string): string {
 // "Dec 1 – 22, 2026", or just the one date when both are the same.
 export function formatDates(from: string, to: string): string {
   return dateFormat.formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`));
-}
-
-// Newest first, like the API. sort() is stable, so transactions on the same day keep their order,
-// which puts a newly added one first among its day, as the API does.
-export function newestFirst(transactions: Transaction[]): Transaction[] {
-  return [...transactions].sort((a, b) => b.date.localeCompare(a.date));
 }
 
 // The balances the API sent back replace the ones on the page.

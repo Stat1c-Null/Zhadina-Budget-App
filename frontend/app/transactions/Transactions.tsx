@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
@@ -16,8 +16,8 @@ import {
   ApiError,
   createTransaction,
   deleteTransaction,
+  getTransactionPage,
   listAccounts,
-  listTransactions,
   updateTransaction,
   type Account,
   type FieldErrors,
@@ -25,6 +25,7 @@ import {
   type TransactionCategory,
   type TransactionChange,
   type TransactionInput,
+  type TransactionPage,
 } from "@/lib/api";
 import { money } from "@/lib/money";
 import {
@@ -33,7 +34,6 @@ import {
   KIND_LABELS,
   formatDate,
   localToday,
-  newestFirst,
   withNewBalances,
   type EntryKind,
 } from "@/lib/transactions";
@@ -56,34 +56,46 @@ export function Transactions() {
 
 function TransactionList() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [transactions, setTransactions] = useState<Transaction[] | null>(null);
+  const [history, setHistory] = useState<TransactionPage | null>(null);
+  const [loading, setLoading] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const latestRequest = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [modal, setModal] = useState<OpenModal>(null);
 
   useEffect(() => {
-    Promise.all([listAccounts(), listTransactions()]).then(
-      ([loadedAccounts, loadedTransactions]) => {
+    let active = true;
+    Promise.all([listAccounts(), getTransactionPage(1)]).then(
+      ([loadedAccounts, firstPage]) => {
+        if (!active) return;
         setAccounts(loadedAccounts);
-        setTransactions(loadedTransactions);
+        setHistory(firstPage);
       },
-      (error) => setLoadError(errorMessage(error)),
+      (error) => {
+        if (active) setLoadError(errorMessage(error));
+      },
     );
+    return () => {
+      active = false;
+    };
   }, []);
 
-  function onSaved({ transaction, accounts: changed }: TransactionChange) {
-    setAccounts((current) => current && withNewBalances(current, changed));
-    setTransactions((current) =>
-      newestFirst(
-        current?.some((t) => t.id === transaction.id)
-          ? current.map((t) => (t.id === transaction.id ? transaction : t))
-          : [transaction, ...(current ?? [])],
-      ),
-    );
-  }
-
-  function onDeleted(id: string, changed: Account[]) {
-    setAccounts((current) => current && withNewBalances(current, changed));
-    setTransactions((current) => current?.filter((t) => t.id !== id) ?? null);
+  async function loadPage(number: number, moveToTop = false) {
+    const request = ++latestRequest.current;
+    setLoading(true);
+    try {
+      const result = await getTransactionPage(number);
+      if (request !== latestRequest.current) return;
+      setHistory(result);
+      if (moveToTop) {
+        heading.current?.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      }
+    } catch (error) {
+      if (request === latestRequest.current) setLoadError(errorMessage(error));
+    } finally {
+      if (request === latestRequest.current) setLoading(false);
+    }
   }
 
   if (loadError) {
@@ -95,8 +107,20 @@ function TransactionList() {
     );
   }
 
-  if (!accounts || !transactions) {
+  if (!accounts || !history) {
     return <p className="text-muted">Loading…</p>;
+  }
+
+  const { transactions, page, totalPages } = history;
+
+  // A write can move rows across page boundaries. Let the server refill the page.
+  function refresh(changed: Account[], targetPage: number) {
+    setAccounts((current) => current && withNewBalances(current, changed));
+    void loadPage(targetPage, targetPage !== page);
+  }
+
+  function onSaved({ accounts: changed }: TransactionChange) {
+    refresh(changed, modal?.transaction ? page : 1);
   }
 
   const accountName = (id: string | null) => accounts.find((account) => account.id === id)?.name ?? "Deleted account";
@@ -104,7 +128,9 @@ function TransactionList() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold">Transactions</h1>
+        <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold">
+          Transactions
+        </h1>
         <div className="flex flex-wrap gap-2">
           <Button icon="plus" onClick={() => setModal({ form: "entry" })} disabled={accounts.length === 0}>
             Add transaction
@@ -145,11 +171,25 @@ function TransactionList() {
                 onEdit={() =>
                   setModal({ form: transaction.kind === "Transfer" ? "transfer" : "entry", transaction })
                 }
-                onDeleted={(changed) => onDeleted(transaction.id, changed)}
+                onDeleted={(changed) => refresh(changed, page)}
               />
             </li>
           ))}
         </RecordList>
+      )}
+
+      {totalPages > 1 && (
+        <nav aria-label="Transaction pages" aria-busy={loading} className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <Button variant="secondary" disabled={loading || page === 1} onClick={() => loadPage(page - 1, true)}>
+            Previous
+          </Button>
+          <span role="status" className="text-sm text-muted tabular-nums">
+            Page {page} of {totalPages}
+          </span>
+          <Button variant="secondary" disabled={loading || page === totalPages} onClick={() => loadPage(page + 1, true)}>
+            Next
+          </Button>
+        </nav>
       )}
 
       {modal?.form === "entry" && (

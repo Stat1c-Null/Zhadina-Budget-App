@@ -19,6 +19,8 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
         Guid Id, string Kind, Guid AccountId, Guid? ToAccountId, decimal Amount, string Date, string? Category,
         string? Description);
 
+    private record PageDto(List<TransactionDto> Transactions, int Page, int TotalPages);
+
     private record ChangeDto(TransactionDto Transaction, List<AccountDto> Accounts);
 
     private record AccountsDto(List<AccountDto> Accounts);
@@ -77,6 +79,7 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
 
     [Theory]
     [InlineData("GET", BasePath)]
+    [InlineData("GET", BasePath + "/pages/1")]
     [InlineData("POST", BasePath)]
     [InlineData("PUT", BasePath + "/00000000-0000-0000-0000-000000000001")]
     [InlineData("DELETE", BasePath + "/00000000-0000-0000-0000-000000000001")]
@@ -95,6 +98,46 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
     public async Task List_IsEmptyForANewUser()
     {
         Assert.Empty(await List(await SignedInClient()));
+    }
+
+    [Fact]
+    public async Task Pages_ShowOnlyMyTransactions_NewestFirst_AndClampAfterDeletion()
+    {
+        var client = await SignedInClient();
+        var account = await CreateAccount(client, "Wallet", 100);
+        var other = await SignedInClient();
+        var otherAccount = await CreateAccount(other, "Other", 100);
+        await Add(other, Entry(otherAccount.Id, 1));
+
+        async Task<PageDto> Page(int page) =>
+            (await client.GetFromJsonAsync<PageDto>($"{BasePath}/pages/{page}"))!;
+
+        var empty = await Page(1);
+        Assert.Empty(empty.Transactions);
+        Assert.Equal(1, empty.TotalPages);
+
+        var entries = new List<TransactionDto>();
+        for (var i = 0; i < 20; i++)
+            entries.Add((await Add(client, Entry(account.Id, i + 1))).Transaction);
+        entries.Reverse();
+        Assert.Equal(1, (await Page(1)).TotalPages);
+
+        // A backdated entry added last still belongs at the end of the history.
+        var oldest = (await Add(client, Entry(account.Id, 1, date: "2026-10-31"))).Transaction;
+        var first = await Page(1);
+        var second = await Page(2);
+        Assert.Equal(2, first.TotalPages);
+        Assert.Equal(1, first.Page);
+        Assert.Equal(entries, first.Transactions);
+        Assert.Equal(2, second.Page);
+        Assert.Equal([oldest], second.Transactions);
+        Assert.Equal(entries.Append(oldest), await List(client));
+
+        (await client.DeleteAsync($"{BasePath}/{oldest.Id}")).EnsureSuccessStatusCode();
+        var remaining = await Page(2);
+        Assert.Equal(1, remaining.Page);
+        Assert.Equal(1, remaining.TotalPages);
+        Assert.Equal(entries, remaining.Transactions);
     }
 
     // A credit card's balance is the amount owed, so its sign runs the other way: spending on it owes more.
