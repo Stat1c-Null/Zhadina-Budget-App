@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { accountsForTotals } from "@/lib/totals";
 import { AccountTotals } from "@/components/AccountTotals";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
@@ -66,7 +67,8 @@ function Overview() {
     return <p className="mt-8 text-muted">Loading…</p>;
   }
 
-  const { accounts, assets, transactions, settings } = data;
+  const { assets, transactions, settings } = data;
+  const accounts = accountsForTotals(data.accounts, settings.includeCashInSavings);
 
   const earned = (
     <StatCard label="Earned before Zhadina">

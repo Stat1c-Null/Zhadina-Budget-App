@@ -10,6 +10,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 {
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<UserSettings> UserSettings => Set<UserSettings>();
+    public DbSet<Category> Categories => Set<Category>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<Asset> Assets => Set<Asset>();
 
@@ -46,6 +47,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        builder.Entity<Category>(category =>
+        {
+            category.Property(c => c.Kind).HasConversion<string>().HasMaxLength(Transaction.KindMaxLength);
+            category.Property(c => c.Name).HasMaxLength(Category.NameMaxLength);
+            category.HasOne<AppUser>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+            category.ToTable(table => table.HasCheckConstraint("CK_Categories_NotTransfer",
+                """ "Kind" IN ('Expense', 'Income') """));
+            // UserCategories creates the unique index on (UserId, Kind, lower(Name)).
+        });
+
         builder.Entity<Transaction>(transaction =>
         {
             // The API checks all of these first and answers with field errors. These only stop a broken row
@@ -62,11 +73,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                     "ToAccountId" <> "AccountId"
                     """);
                 table.HasCheckConstraint("CK_Transactions_NoCategoryOnTransfers", """
-                    "Kind" <> 'Transfer' OR "Category" IS NULL
+                    "Kind" <> 'Transfer' OR "CategoryId" IS NULL
                     """);
             });
             transaction.Property(t => t.Kind).HasConversion<string>().HasMaxLength(Transaction.KindMaxLength);
-            transaction.Property(t => t.Category).HasConversion<string>().HasMaxLength(Transaction.CategoryMaxLength);
+            transaction.HasOne<Category>().WithMany().HasForeignKey(t => t.CategoryId).OnDelete(DeleteBehavior.SetNull);
             transaction.Property(t => t.Amount).HasPrecision(14, 2);
             transaction.Property(t => t.Description).HasMaxLength(Transaction.DescriptionMaxLength);
             transaction.HasOne<AppUser>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);

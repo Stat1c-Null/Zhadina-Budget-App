@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Zhadina.Api.Data;
 using Xunit;
 using Zhadina.Api.Features.Auth;
 
@@ -16,7 +19,7 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
     private record AccountDto(Guid Id, string Name, string Type, decimal Balance, string Purpose);
 
     private record TransactionDto(
-        Guid Id, string Kind, Guid AccountId, Guid? ToAccountId, decimal Amount, string Date, string? Category,
+        Guid Id, string Kind, Guid AccountId, Guid? ToAccountId, decimal Amount, string Date, Guid? CategoryId,
         string? Description);
 
     private record PageDto(List<TransactionDto> Transactions, int Page, int TotalPages);
@@ -48,10 +51,67 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
     private static async Task<List<TransactionDto>> List(HttpClient client) =>
         (await client.GetFromJsonAsync<List<TransactionDto>>(BasePath))!;
 
+    private record CategoryDto(Guid Id, string Name, int TransactionCount);
+
+    private static async Task<Guid> CategoryId(HttpClient client, string name) =>
+        (await client.GetFromJsonAsync<List<CategoryDto>>("/api/categories"))!.Single(c => c.Name == name).Id;
+
+    [Fact]
+    public async Task CategoryMustBeOwnedAndCurrent_DeleteOnlyClearsItsLinks()
+    {
+        var client = await SignedInClient();
+        var account = await CreateAccount(client, "Checking", 100m);
+        var otherId = await CategoryId(await SignedInClient(), "Groceries");
+        await AssertFieldError(await client.PostAsJsonAsync(BasePath, Entry(account.Id, 10, categoryId: otherId)), "categoryId");
+        var id = await CategoryId(client, "Groceries");
+        var added = await Add(client, Entry(account.Id, 10, categoryId: id));
+        var kept = await Add(client, Entry(account.Id, 5, categoryId: await CategoryId(client, "Travel")));
+        var url = $"/api/categories/{id}";
+        var rename = await client.PutAsJsonAsync(url, new { name = "Market" });
+        Assert.Equal(new CategoryDto(id, "Market", 1), await rename.Content.ReadFromJsonAsync<CategoryDto>());
+        Assert.Contains(added.Transaction, await List(client));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(url)).StatusCode);
+        await AssertFieldError(await client.PutAsJsonAsync($"{BasePath}/{added.Transaction.Id}",
+            Entry(account.Id, 30, categoryId: id)), "categoryId");
+        Assert.Contains(added.Transaction with { CategoryId = null }, await List(client));
+        Assert.Contains(kept.Transaction, await List(client));
+        Assert.Equal(85m, await Balance(client, account.Id));
+    }
+
+    [Fact]
+    public async Task EditWaitingForCategoryDeletion_ReturnsFieldErrorWithoutDeadlocking()
+    {
+        var client = await SignedInClient();
+        var account = await CreateAccount(client, "Checking", 100m);
+        var id = await CategoryId(client, "Groceries");
+        var added = await Add(client, Entry(account.Id, 10, categoryId: id));
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var deletion = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "Categories" WHERE "Id" = {id} FOR UPDATE""");
+        var edit = client.PutAsJsonAsync($"{BasePath}/{added.Transaction.Id}", Entry(account.Id, 30, categoryId: id));
+
+        // Wait until the edit is blocked by this connection. Taking the transaction lock first
+        // would deadlock when the foreign key clears the link below.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT FROM pg_stat_activity
+                WHERE datname = current_database() AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS "Value"
+            """).SingleAsync(timeout.Token))
+            await Task.Delay(20, timeout.Token);
+
+        await db.Categories.Where(c => c.Id == id).ExecuteDeleteAsync();
+        await deletion.CommitAsync();
+        await AssertFieldError(await edit, "categoryId");
+        Assert.Equal(added.Transaction with { CategoryId = null }, Assert.Single(await List(client)));
+        Assert.Equal(90m, await Balance(client, account.Id));
+    }
+
     private static object Entry(
-        Guid accountId, decimal amount, string kind = "Expense", string date = Day, string? category = null,
+        Guid accountId, decimal amount, string kind = "Expense", string date = Day, Guid? categoryId = null,
         string? description = null) =>
-        new { kind, accountId, amount, date, category, description };
+        new { kind, accountId, amount, date, categoryId, description };
 
     private static object Transfer(Guid source, Guid to, decimal amount, string date = Day, string? description = null) =>
         new { kind = "Transfer", accountId = source, toAccountId = to, amount, date, description };
@@ -182,7 +242,7 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
         Assert.Equal("Transfer", change.Transaction.Kind);
         Assert.Equal(source.Id, change.Transaction.AccountId);
         Assert.Equal(to.Id, change.Transaction.ToAccountId);
-        Assert.Null(change.Transaction.Category);
+        Assert.Null(change.Transaction.CategoryId);
         Assert.Equal(2, change.Accounts.Count);
         Assert.Contains(source with { Balance = fromExpected }, change.Accounts);
         Assert.Contains(to with { Balance = toExpected }, change.Accounts);
@@ -196,12 +256,14 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
         var client = await SignedInClient();
         var account = await CreateAccount(client, "Checking", 100m);
 
-        var groceries = await Add(client, Entry(account.Id, 12.34m, category: "Groceries", description: "  Market  "));
-        var salary = await Add(client, Entry(account.Id, 1000m, "Income", category: "Salary", description: "   "));
+        var groceriesId = await CategoryId(client, "Groceries");
+        var salaryId = await CategoryId(client, "Salary");
+        var groceries = await Add(client, Entry(account.Id, 12.34m, categoryId: groceriesId, description: "  Market  "));
+        var salary = await Add(client, Entry(account.Id, 1000m, "Income", categoryId: salaryId, description: "   "));
 
-        Assert.Equal("Groceries", groceries.Transaction.Category);
+        Assert.Equal(groceriesId, groceries.Transaction.CategoryId);
         Assert.Equal("Market", groceries.Transaction.Description);
-        Assert.Equal("Salary", salary.Transaction.Category);
+        Assert.Equal(salaryId, salary.Transaction.CategoryId);
         // Blank is stored as no description.
         Assert.Null(salary.Transaction.Description);
     }
@@ -238,9 +300,9 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
     [InlineData("date", "\"11/01/2026\"")]
     [InlineData("date", "\"2026-02-30\"")]
     [InlineData("date", "\"1899-12-31\"")]
-    [InlineData("category", "\"Rent\"")]
-    [InlineData("category", "\"\"")]
-    [InlineData("category", "\"Salary\"")]
+    [InlineData("categoryId", "\"Rent\"")]
+    [InlineData("categoryId", "\"\"")]
+    [InlineData("categoryId", "\"Salary\"")]
     public async Task Create_InvalidInput_ReturnsAFieldError_AndChangesNothing(string field, string? json)
     {
         var client = await SignedInClient();
@@ -270,9 +332,10 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
         var client = await SignedInClient();
         var account = await CreateAccount(client, "Checking", 100m);
 
-        var response = await client.PostAsJsonAsync(BasePath, Entry(account.Id, 10m, "Income", category: "Groceries"));
+        var groceriesId = await CategoryId(client, "Groceries");
+        var response = await client.PostAsJsonAsync(BasePath, Entry(account.Id, 10m, "Income", categoryId: groceriesId));
 
-        await AssertFieldError(response, "category");
+        await AssertFieldError(response, "categoryId");
     }
 
     [Fact]
@@ -335,7 +398,7 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
     [InlineData(BadTransfer.NoDestination, "toAccountId")]
     [InlineData(BadTransfer.SameAccount, "toAccountId")]
     [InlineData(BadTransfer.StrangersAccount, "toAccountId")]
-    [InlineData(BadTransfer.WithCategory, "category")]
+    [InlineData(BadTransfer.WithCategory, "categoryId")]
     public async Task Create_InvalidTransfer_ReturnsAFieldError_AndChangesNothing(BadTransfer bad, string field)
     {
         var client = await SignedInClient();
@@ -347,7 +410,7 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
             BadTransfer.NoDestination => new { kind = "Transfer", accountId = source.Id, amount = 10m, date = Day },
             BadTransfer.SameAccount => Transfer(source.Id, source.Id, 10m),
             BadTransfer.StrangersAccount => Transfer(source.Id, strangers.Id, 10m),
-            _ => new { kind = "Transfer", accountId = source.Id, toAccountId = to.Id, amount = 10m, date = Day, category = "Other" },
+            _ => new { kind = "Transfer", accountId = source.Id, toAccountId = to.Id, amount = 10m, date = Day, categoryId = Guid.NewGuid() },
         };
 
         var response = await client.PostAsJsonAsync(BasePath, body);
@@ -409,12 +472,13 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
     {
         var client = await SignedInClient();
         var account = await CreateAccount(client, "Checking", 100m);
-        var added = await Add(client, Entry(account.Id, 40m, category: "Groceries"));
+        var added = await Add(client, Entry(account.Id, 40m, categoryId: await CategoryId(client, "Groceries")));
 
-        var change = await Edit(client, added.Transaction.Id, Entry(account.Id, 40m, "Income", category: "Refunds"));
+        var refundsId = await CategoryId(client, "Refunds");
+        var change = await Edit(client, added.Transaction.Id, Entry(account.Id, 40m, "Income", categoryId: refundsId));
 
         Assert.Equal("Income", change.Transaction.Kind);
-        Assert.Equal("Refunds", change.Transaction.Category);
+        Assert.Equal(refundsId, change.Transaction.CategoryId);
         Assert.Equal(140m, await Balance(client, account.Id));
     }
 

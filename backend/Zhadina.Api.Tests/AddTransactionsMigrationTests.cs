@@ -64,6 +64,33 @@ public class AddTransactionsMigrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task UserCategories_ConvertsOldLabelsByKindAndPreservesUncategorizedRows()
+    {
+        await using var db = NewContext();
+        const string before = "20261223040000_AddDataProtectionKeys";
+        await MigrateTo(db, before);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "Transactions" ("Id", "UserId", "Kind", "AccountId", "ToAccountId", "Amount", "Date", "CreatedAt", "Category")
+            VALUES
+              (gen_random_uuid(), {UserId}, 'Expense', {OverdrawnBank}, NULL, 1, '2026-11-23', {CreatedAt}, 'Gifts'),
+              (gen_random_uuid(), {UserId}, 'Income', {OverdrawnBank}, NULL, 2, '2026-11-23', {CreatedAt}, 'InvestmentIncome'),
+              (gen_random_uuid(), {UserId}, 'Expense', {OverdrawnBank}, NULL, 3, '2026-11-23', {CreatedAt}, NULL),
+              (gen_random_uuid(), {UserId}, 'Transfer', {OverdrawnBank}, {PositiveCard}, 4, '2026-11-23', {CreatedAt}, NULL)
+            """);
+        await MigrateTo(db);
+        var categories = await db.Categories.Where(c => c.UserId == UserId).ToListAsync();
+        Assert.Equal(21, categories.Count);
+        var rows = await db.Transactions.OrderBy(t => t.Amount).ToListAsync();
+        Assert.Equal(categories.Single(c => c.Kind == TransactionKind.Expense && c.Name == "Gifts").Id, rows[0].CategoryId);
+        Assert.Equal(categories.Single(c => c.Name == "Investment income").Id, rows[1].CategoryId);
+        Assert.Null(rows[2].CategoryId);
+        Assert.Null(rows[3].CategoryId);
+        await MigrateTo(db, before);
+        var names = await db.Database.SqlQuery<string?>($"""SELECT "Category" FROM "Transactions" ORDER BY "Amount" """).ToListAsync();
+        Assert.Equal(["Gifts", "InvestmentIncome", null, null], names);
+    }
+
+    [Fact]
     public async Task Up_MakesNegativeCreditCardsPositive_AndLeavesEverythingElse()
     {
         await using var db = NewContext();

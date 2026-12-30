@@ -17,6 +17,7 @@ import {
   ApiError,
   createAccount,
   deleteAccount,
+  getSettings,
   listAccounts,
   listAssets,
   updateAccount,
@@ -27,6 +28,7 @@ import {
   type FieldErrors,
 } from "@/lib/api";
 import { money } from "@/lib/money";
+import { accountsForTotals } from "@/lib/totals";
 
 // Also sets the order of the options in the form.
 const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
@@ -66,14 +68,16 @@ export function Accounts() {
 function AccountList() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   // Only for the totals, so net worth reads the same here as on the dashboard.
+  const [includeCash, setIncludeCash] = useState(false);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Which form is open: an account's id, NEW_ACCOUNT, or none. One at a time keeps field ids unique.
   const [editing, setEditing] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([listAccounts(), listAssets()]).then(
-      ([accounts, assets]) => {
+    Promise.all([listAccounts(), listAssets(), getSettings()]).then(
+      ([accounts, assets, settings]) => {
+        setIncludeCash(settings.includeCashInSavings);
         setAccounts(accounts);
         setAssets(assets);
       },
@@ -118,7 +122,9 @@ function AccountList() {
         )}
       </div>
 
-      {(accounts.length > 0 || assets.length > 0) && <AccountTotals accounts={accounts} assets={assets} />}
+      {(accounts.length > 0 || assets.length > 0) && (
+        <AccountTotals accounts={accountsForTotals(accounts, includeCash)} assets={assets} />
+      )}
 
       {editing === NEW_ACCOUNT && (
         <section aria-label="Add account" className="mt-8">

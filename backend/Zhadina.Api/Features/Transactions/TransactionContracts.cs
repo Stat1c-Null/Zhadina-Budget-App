@@ -12,7 +12,7 @@ public record TransactionRequest(
     string? ToAccountId,
     decimal? Amount,
     string? Date,
-    string? Category,
+    string? CategoryId,
     string? Description);
 
 public record TransactionResponse(
@@ -22,7 +22,7 @@ public record TransactionResponse(
     Guid? ToAccountId,
     decimal Amount,
     DateOnly Date,
-    TransactionCategory? Category,
+    Guid? CategoryId,
     string? Description);
 
 public record TransactionPageResponse(List<TransactionResponse> Transactions, int Page, int TotalPages);

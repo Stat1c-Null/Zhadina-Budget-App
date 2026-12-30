@@ -18,19 +18,18 @@ import {
   deleteTransaction,
   getTransactionPage,
   listAccounts,
+  listCategories,
   updateTransaction,
   type Account,
   type FieldErrors,
   type Transaction,
-  type TransactionCategory,
+  type Category,
   type TransactionChange,
   type TransactionInput,
   type TransactionPage,
 } from "@/lib/api";
 import { money } from "@/lib/money";
 import {
-  CATEGORIES_BY_KIND,
-  CATEGORY_LABELS,
   KIND_LABELS,
   formatDate,
   localToday,
@@ -56,6 +55,7 @@ export function Transactions() {
 
 function TransactionList() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [history, setHistory] = useState<TransactionPage | null>(null);
   const [loading, setLoading] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -65,11 +65,12 @@ function TransactionList() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([listAccounts(), getTransactionPage(1)]).then(
-      ([loadedAccounts, firstPage]) => {
+    Promise.all([listAccounts(), getTransactionPage(1), listCategories()]).then(
+      ([loadedAccounts, firstPage, loadedCategories]) => {
         if (!active) return;
         setAccounts(loadedAccounts);
         setHistory(firstPage);
+        setCategories(loadedCategories);
       },
       (error) => {
         if (active) setLoadError(errorMessage(error));
@@ -168,6 +169,7 @@ function TransactionList() {
               <TransactionRow
                 transaction={transaction}
                 accountName={accountName}
+                categoryLabel={categories.find((c) => c.id === transaction.categoryId)?.name}
                 onEdit={() =>
                   setModal({ form: transaction.kind === "Transfer" ? "transfer" : "entry", transaction })
                 }
@@ -196,6 +198,7 @@ function TransactionList() {
         <Modal title={modal.transaction ? "Edit transaction" : "Add transaction"} onClose={() => setModal(null)}>
           {(close) => (
             <EntryForm
+              categories={categories}
               accounts={accounts}
               transaction={modal.transaction}
               onSaved={(change) => {
@@ -229,16 +232,17 @@ function TransactionList() {
 function TransactionRow({
   transaction,
   accountName,
+  categoryLabel,
   onEdit,
   onDeleted,
 }: {
   transaction: Transaction;
+  categoryLabel?: string;
   accountName: (id: string | null) => string;
   onEdit: () => void;
   onDeleted: (changed: Account[]) => void;
 }) {
-  const { kind, amount, category, description } = transaction;
-  const categoryLabel = category ? CATEGORY_LABELS[category] : null;
+  const { kind, amount, description } = transaction;
   const where =
     kind === "Transfer"
       ? `${accountName(transaction.accountId)} → ${accountName(transaction.toAccountId)}`
@@ -312,10 +316,12 @@ function accountOptions(accounts: Account[]) {
 
 function EntryForm({
   accounts,
+  categories,
   transaction,
   onSaved,
   onCancel,
 }: {
+  categories: Category[];
   accounts: Account[];
   transaction?: Transaction;
   onSaved: (change: TransactionChange) => void;
@@ -324,19 +330,20 @@ function EntryForm({
   const { fieldErrors, formError, busy, save } = useSave(transaction, onSaved);
   const [kind, setKind] = useState<EntryKind>(transaction?.kind === "Income" ? "Income" : "Expense");
   const [accountId, setAccountId] = useState(transaction?.accountId ?? (accounts.length === 1 ? accounts[0].id : ""));
-  const [category, setCategory] = useState<TransactionCategory | "">(transaction?.category ?? "");
+  const [categoryId, setCategoryId] = useState(transaction?.categoryId ?? "");
   const isCreditCard = accounts.find((account) => account.id === accountId)?.type === "CreditCard";
   const kindErrors = fieldErrors.kind;
 
-  // A category from the other list isn't allowed, so switching the kind clears it.
+  // A shared name like "Gifts" has a different id in each list.
   function onKindChange(next: EntryKind) {
+    const name = categories.find((c) => c.id === categoryId)?.name.toLowerCase();
+    setCategoryId(categories.find((c) => c.kind === next && c.name.toLowerCase() === name)?.id ?? "");
     setKind(next);
-    if (category && !CATEGORIES_BY_KIND[next].includes(category)) setCategory("");
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save({ kind, accountId, toAccountId: null, category: category || null, ...readCommonFields(event) });
+    save({ kind, accountId, toAccountId: null, categoryId: categoryId || null, ...readCommonFields(event) });
   }
 
   return (
@@ -409,15 +416,15 @@ function EntryForm({
 
       <SelectField
         label="Category"
-        name="category"
-        value={category}
-        onChange={(event) => setCategory(event.target.value as TransactionCategory | "")}
-        errors={fieldErrors.category}
+        name="categoryId"
+        value={categoryId}
+        onChange={(event) => setCategoryId(event.target.value)}
+        errors={fieldErrors.categoryId}
       >
         <option value="">No category</option>
-        {CATEGORIES_BY_KIND[kind].map((value) => (
-          <option key={value} value={value}>
-            {CATEGORY_LABELS[value]}
+        {categories.filter((c) => c.kind === kind).map(({ id, name }) => (
+          <option key={id} value={id}>
+            {name}
           </option>
         ))}
       </SelectField>
@@ -462,7 +469,7 @@ function TransferForm({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save({ kind: "Transfer", accountId: fromId, toAccountId: toId || null, category: null, ...readCommonFields(event) });
+    save({ kind: "Transfer", accountId: fromId, toAccountId: toId || null, categoryId: null, ...readCommonFields(event) });
   }
 
   return (

@@ -46,27 +46,12 @@ export type AssetInput = { name: string; type: AssetType | ""; value: number | n
 // Matches the C# TransactionKind enum.
 export type TransactionKind = "Expense" | "Income" | "Transfer";
 
-// Matches the C# TransactionCategory enum. Which kind each belongs to is in lib/transactions.ts.
-export type TransactionCategory =
-  | "Groceries"
-  | "Dining"
-  | "Housing"
-  | "Utilities"
-  | "Transport"
-  | "Health"
-  | "Shopping"
-  | "Entertainment"
-  | "Subscriptions"
-  | "Travel"
-  | "Education"
-  | "Fees"
-  | "Salary"
-  | "Business"
-  | "Interest"
-  | "InvestmentIncome"
-  | "Refunds"
-  | "Gifts"
-  | "Other";
+export type Category = {
+  id: string;
+  kind: Exclude<TransactionKind, "Transfer">;
+  name: string;
+  transactionCount: number;
+};
 
 // accountId is the account the money leaves on a transfer; toAccountId is set only on transfers.
 // date is "YYYY-MM-DD", a calendar day with no time zone.
@@ -77,7 +62,7 @@ export type Transaction = {
   toAccountId: string | null;
   amount: number;
   date: string;
-  category: TransactionCategory | null;
+  categoryId: string | null;
   description: string | null;
 };
 
@@ -92,8 +77,7 @@ export type TransactionInput = Omit<Transaction, "id" | "amount" | "description"
 // Saving answers with the accounts it touched, at their new balances.
 export type TransactionChange = { transaction: Transaction; accounts: Account[] };
 
-// Each setting is null until the user saves one. Saving sends every setting; null clears it.
-export type Settings = { priorEarnings: number | null };
+export type Settings = { priorEarnings: number | null; includeCashInSavings: boolean };
 
 export type FieldErrors = Partial<Record<string, string[]>>;
 
@@ -161,6 +145,12 @@ export const updateTransaction = (id: string, input: TransactionInput) =>
   send<TransactionChange>("PUT", `/api/transactions/${id}`, input);
 export const deleteTransaction = (id: string) =>
   send<{ accounts: Account[] }>("DELETE", `/api/transactions/${id}`);
+
+export const listCategories = () => request<Category[]>("/api/categories");
+export const createCategory = (kind: Category["kind"], name: string) =>
+  send<Category>("POST", "/api/categories", { kind, name });
+export const renameCategory = (id: string, name: string) => send<Category>("PUT", `/api/categories/${id}`, { name });
+export const deleteCategory = (id: string) => send<void>("DELETE", `/api/categories/${id}`);
 
 export const getSettings = () => request<Settings>("/api/settings");
 export const updateSettings = (settings: Settings) => send<Settings>("PUT", "/api/settings", settings);

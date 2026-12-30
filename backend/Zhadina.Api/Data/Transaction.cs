@@ -5,7 +5,6 @@ namespace Zhadina.Api.Data;
 public class Transaction
 {
     public const int KindMaxLength = 20;
-    public const int CategoryMaxLength = 30;
     public const int DescriptionMaxLength = 200;
 
     public Guid Id { get; set; }
@@ -24,7 +23,7 @@ public class Transaction
     // The day it happened, with no time of day, so it reads the same in every time zone.
     public DateOnly Date { get; set; }
 
-    public TransactionCategory? Category { get; set; }
+    public Guid? CategoryId { get; set; }
     public string? Description { get; set; }
 
     // Orders transactions that share a date.

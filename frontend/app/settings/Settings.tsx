@@ -6,6 +6,7 @@ import { Button } from "@/components/Button";
 import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
 import { TextField } from "@/components/TextField";
 import { ApiError, getSettings, updateSettings, type FieldErrors, type Settings as SettingsData } from "@/lib/api";
+import { Categories } from "./Categories";
 
 export function Settings() {
   return <AppShell>{() => <SettingsForm />}</AppShell>;
@@ -25,7 +26,8 @@ function SettingsForm() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const priorEarnings = String(new FormData(event.currentTarget).get("priorEarnings") ?? "").trim();
+    const form = new FormData(event.currentTarget);
+    const priorEarnings = String(form.get("priorEarnings") ?? "").trim();
 
     setFieldErrors({});
     setFormError(null);
@@ -33,7 +35,11 @@ function SettingsForm() {
     setBusy(true);
     try {
       // An empty field clears the setting.
-      setSettings(await updateSettings({ priorEarnings: priorEarnings === "" ? null : Number(priorEarnings) }));
+      const updated = await updateSettings({
+        priorEarnings: priorEarnings === "" ? null : Number(priorEarnings),
+        includeCashInSavings: form.has("includeCashInSavings"),
+      });
+      setSettings(updated);
       setSaved(true);
     } catch (error) {
       if (error instanceof ApiError && Object.keys(error.fieldErrors).length > 0) {
@@ -63,11 +69,13 @@ function SettingsForm() {
       <h1 className="text-3xl font-semibold">Settings</h1>
 
       <form onSubmit={onSubmit} noValidate className="mt-8 rounded-2xl border border-border bg-surface p-6">
+        <h2 className="mb-5 text-xl font-semibold">Dashboard and totals</h2>
         <div className="max-w-xs">
           <TextField
             label="Money you made before using Zhadina"
             name="priorEarnings"
             type="number"
+            disabled={busy}
             min="0"
             step="0.01"
             inputMode="decimal"
@@ -81,6 +89,23 @@ function SettingsForm() {
           Shown on your dashboard. Leave it empty to clear it.
         </p>
 
+        <label className="mb-6 flex cursor-pointer items-start gap-3 border-t border-border pt-5">
+          <input
+            type="checkbox"
+            name="includeCashInSavings"
+            className="mt-1 size-4 shrink-0 accent-primary"
+            defaultChecked={settings.includeCashInSavings}
+            onChange={() => setSaved(false)}
+            disabled={busy}
+          />
+          <span>
+            <span className="block font-medium">Include cash in savings</span>
+            <span className="block text-sm text-muted">
+              Count unmarked Cash accounts in your savings total and chart. Cash marked as an investment stays in investments.
+            </span>
+          </span>
+        </label>
+
         {formError && <ErrorMessage>{formError}</ErrorMessage>}
 
         <div className="flex items-center gap-4">
@@ -92,6 +117,7 @@ function SettingsForm() {
           </p>
         </div>
       </form>
+      <Categories />
     </>
   );
 }

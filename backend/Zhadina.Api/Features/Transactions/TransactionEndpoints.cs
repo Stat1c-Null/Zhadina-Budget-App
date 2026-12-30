@@ -38,7 +38,7 @@ public static class TransactionEndpoints
             .ThenByDescending(t => t.CreatedAt)
             .ThenBy(t => t.Id)
             .Select(t => new TransactionResponse(
-                t.Id, t.Kind, t.AccountId, t.ToAccountId, t.Amount, t.Date, t.Category, t.Description));
+                t.Id, t.Kind, t.AccountId, t.ToAccountId, t.Amount, t.Date, t.CategoryId, t.Description));
     }
 
     private static async Task<Ok<List<TransactionResponse>>> List(ClaimsPrincipal principal, AppDbContext db) =>
@@ -64,6 +64,9 @@ public static class TransactionEndpoints
 
         var userId = principal.UserId();
         await using var dbTransaction = await db.Database.BeginTransactionAsync();
+        if (await CheckCategory(db, userId, input) is { } categoryErrors)
+            return TypedResults.ValidationProblem(categoryErrors);
+
         var accounts = await LockAccounts(db, userId, input.AccountIds());
         if ((CheckOwnership(input, accounts) ?? ApplyToBalances(accounts, Moves(input))) is { } problems)
             return TypedResults.ValidationProblem(problems);
@@ -87,6 +90,8 @@ public static class TransactionEndpoints
 
         var userId = principal.UserId();
         await using var dbTransaction = await db.Database.BeginTransactionAsync();
+        if (await CheckCategory(db, userId, input) is { } categoryErrors)
+            return TypedResults.ValidationProblem(categoryErrors);
         if (await LockTransaction(db, userId, id) is not { } transaction)
             return TypedResults.NotFound();
 
@@ -131,6 +136,23 @@ public static class TransactionEndpoints
         await dbTransaction.CommitAsync();
 
         return TypedResults.Ok(new AccountsChangeResponse(AccountResponses(accounts)));
+    }
+
+    // Take the category lock first. Deleting a category also locks its transactions to clear their links.
+    private static async Task<Dictionary<string, string[]>?> CheckCategory(AppDbContext db, Guid userId, ValidInput input)
+    {
+        if (input.CategoryId is not { } id)
+            return null;
+
+        var category = (await db.Categories
+            .FromSql($"""SELECT * FROM "Categories" WHERE "UserId" = {userId} AND "Id" = {id} FOR KEY SHARE""")
+            .ToListAsync()).SingleOrDefault();
+        if (category is null)
+            return new() { ["categoryId"] = ["Choose one of your categories."] };
+        if (category.Kind != input.Kind)
+            return new() { ["categoryId"] = [input.Kind == TransactionKind.Income
+                ? "Choose an income category." : "Choose an expense category."] };
+        return null;
     }
 
     // The row lock makes a second edit or delete of the same transaction wait, so it can't be undone twice.
@@ -199,7 +221,7 @@ public static class TransactionEndpoints
         t.ToAccountId is { } to ? [t.AccountId, to] : [t.AccountId];
 
     private static TransactionResponse ToResponse(Transaction t) =>
-        new(t.Id, t.Kind, t.AccountId, t.ToAccountId, t.Amount, t.Date, t.Category, t.Description);
+        new(t.Id, t.Kind, t.AccountId, t.ToAccountId, t.Amount, t.Date, t.CategoryId, t.Description);
 
     private static List<AccountResponse> AccountResponses(Dictionary<Guid, Account> accounts) =>
         accounts.Values.Select(AccountEndpoints.ToResponse).ToList();
@@ -213,7 +235,7 @@ public static class TransactionEndpoints
         Guid? ToAccountId,
         decimal Amount,
         DateOnly Date,
-        TransactionCategory? Category,
+        Guid? CategoryId,
         string? Description)
     {
         public IEnumerable<Guid> AccountIds() => ToAccountId is { } to ? [AccountId, to] : [AccountId];
@@ -225,7 +247,7 @@ public static class TransactionEndpoints
             transaction.ToAccountId = ToAccountId;
             transaction.Amount = Amount;
             transaction.Date = Date;
-            transaction.Category = Category;
+            transaction.CategoryId = CategoryId;
             transaction.Description = Description;
         }
     }
@@ -286,17 +308,13 @@ public static class TransactionEndpoints
         else
             date = parsed;
 
-        TransactionCategory? category = null;
-        if (request.Category is { } categoryName)
+        var categoryId = ParseId(request.CategoryId);
+        if (request.CategoryId is not null)
         {
             if (kind == TransactionKind.Transfer)
-                errors["category"] = ["A transfer doesn't have a category."];
-            else if (!Enum.GetNames<TransactionCategory>().Contains(categoryName))
-                errors["category"] = ["Choose a valid category."];
-            else if (kind is { } k && !TransactionCategories.IsAllowed(k, Enum.Parse<TransactionCategory>(categoryName)))
-                errors["category"] = [k == TransactionKind.Income ? "Choose an income category." : "Choose an expense category."];
-            else
-                category = Enum.Parse<TransactionCategory>(categoryName);
+                errors["categoryId"] = ["A transfer doesn't have a category."];
+            else if (categoryId is null)
+                errors["categoryId"] = ["Choose one of your categories."];
         }
 
         var description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
@@ -305,6 +323,6 @@ public static class TransactionEndpoints
 
         if (errors.Count > 0)
             return null;
-        return new ValidInput(kind!.Value, accountId!.Value, toAccountId, request.Amount!.Value, date!.Value, category, description);
+        return new ValidInput(kind!.Value, accountId!.Value, toAccountId, request.Amount!.Value, date!.Value, categoryId, description);
     }
 }

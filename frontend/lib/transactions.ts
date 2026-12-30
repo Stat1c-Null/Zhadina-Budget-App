@@ -1,4 +1,4 @@
-import type { Account, TransactionCategory, TransactionKind } from "@/lib/api";
+import type { Account, TransactionKind } from "@/lib/api";
 
 export type EntryKind = Exclude<TransactionKind, "Transfer">;
 
@@ -6,49 +6,6 @@ export const KIND_LABELS: Record<TransactionKind, string> = {
   Expense: "Expense",
   Income: "Income",
   Transfer: "Transfer",
-};
-
-export const CATEGORY_LABELS: Record<TransactionCategory, string> = {
-  Groceries: "Groceries",
-  Dining: "Dining",
-  Housing: "Housing",
-  Utilities: "Utilities",
-  Transport: "Transport",
-  Health: "Health",
-  Shopping: "Shopping",
-  Entertainment: "Entertainment",
-  Subscriptions: "Subscriptions",
-  Travel: "Travel",
-  Education: "Education",
-  Fees: "Fees",
-  Salary: "Salary",
-  Business: "Business",
-  Interest: "Interest",
-  InvestmentIncome: "Investment income",
-  Refunds: "Refunds",
-  Gifts: "Gifts",
-  Other: "Other",
-};
-
-// Must match TransactionCategories in backend/Zhadina.Api/Data/TransactionCategory.cs. Also the order in the form.
-export const CATEGORIES_BY_KIND: Record<EntryKind, TransactionCategory[]> = {
-  Expense: [
-    "Groceries",
-    "Dining",
-    "Housing",
-    "Utilities",
-    "Transport",
-    "Health",
-    "Shopping",
-    "Entertainment",
-    "Subscriptions",
-    "Travel",
-    "Education",
-    "Gifts",
-    "Fees",
-    "Other",
-  ],
-  Income: ["Salary", "Business", "Interest", "InvestmentIncome", "Gifts", "Refunds", "Other"],
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");

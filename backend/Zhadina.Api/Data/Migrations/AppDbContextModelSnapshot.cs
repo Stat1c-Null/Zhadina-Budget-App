@@ -241,6 +241,35 @@ namespace Zhadina.Api.Data.Migrations
                     b.ToTable("Assets");
                 });
 
+            modelBuilder.Entity("Zhadina.Api.Data.Category", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Categories", t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_NotTransfer", " \"Kind\" IN ('Expense', 'Income') ");
+                        });
+                });
+
             modelBuilder.Entity("Zhadina.Api.Data.Transaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -254,9 +283,8 @@ namespace Zhadina.Api.Data.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
-                    b.Property<string>("Category")
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -283,6 +311,8 @@ namespace Zhadina.Api.Data.Migrations
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("CategoryId");
+
                     b.HasIndex("ToAccountId");
 
                     b.HasIndex("UserId", "Date", "CreatedAt")
@@ -292,7 +322,7 @@ namespace Zhadina.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_Transactions_AmountPositive", "\"Amount\" > 0");
 
-                            t.HasCheckConstraint("CK_Transactions_NoCategoryOnTransfers", "\"Kind\" <> 'Transfer' OR \"Category\" IS NULL");
+                            t.HasCheckConstraint("CK_Transactions_NoCategoryOnTransfers", "\"Kind\" <> 'Transfer' OR \"CategoryId\" IS NULL");
 
                             t.HasCheckConstraint("CK_Transactions_ToAccountOnlyOnTransfers", "(\"Kind\" = 'Transfer') = (\"ToAccountId\" IS NOT NULL)");
 
@@ -304,6 +334,9 @@ namespace Zhadina.Api.Data.Migrations
                 {
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("IncludeCashInSavings")
+                        .HasColumnType("boolean");
 
                     b.Property<decimal?>("PriorEarnings")
                         .HasPrecision(14, 2)
@@ -359,6 +392,15 @@ namespace Zhadina.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Zhadina.Api.Data.Category", b =>
+                {
+                    b.HasOne("Zhadina.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Zhadina.Api.Data.Transaction", b =>
                 {
                     b.HasOne("Zhadina.Api.Data.Account", null)
@@ -366,6 +408,11 @@ namespace Zhadina.Api.Data.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Zhadina.Api.Data.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Zhadina.Api.Data.Account", null)
                         .WithMany()

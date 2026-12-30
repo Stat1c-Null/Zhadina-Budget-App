@@ -23,7 +23,7 @@ public static class SettingsEndpoints
     {
         var userId = principal.UserId();
         var settings = await db.UserSettings.SingleOrDefaultAsync(s => s.UserId == userId);
-        return TypedResults.Ok(new SettingsResponse(settings?.PriorEarnings));
+        return TypedResults.Ok(new SettingsResponse(settings?.PriorEarnings, settings?.IncludeCashInSavings ?? false));
     }
 
     private static async Task<Results<Ok<SettingsResponse>, ValidationProblem>> Update(
@@ -41,9 +41,10 @@ public static class SettingsEndpoints
         }
 
         settings.PriorEarnings = request.PriorEarnings;
+        settings.IncludeCashInSavings = request.IncludeCashInSavings;
         await db.SaveChangesAsync();
 
-        return TypedResults.Ok(new SettingsResponse(settings.PriorEarnings));
+        return TypedResults.Ok(new SettingsResponse(settings.PriorEarnings, settings.IncludeCashInSavings));
     }
 
     private static Dictionary<string, string[]>? Validate(SettingsRequest request)

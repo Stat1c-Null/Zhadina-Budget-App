@@ -26,16 +26,21 @@ public static class AuthEndpoints
     }
 
     private static async Task<Results<Created<UserResponse>, ValidationProblem>> SignUp(
-        CredentialsRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+        CredentialsRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn, AppDbContext db)
     {
         if (Validate(request) is { } errors)
             return TypedResults.ValidationProblem(errors);
 
         var email = request.Email!.Trim();
         var user = new AppUser { UserName = email, Email = email };
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var result = await users.CreateAsync(user, request.Password!);
         if (!result.Succeeded)
             return TypedResults.ValidationProblem(ToFieldErrors(result.Errors));
+
+        db.Categories.AddRange(Category.Defaults(user.Id));
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         await signIn.SignInAsync(user, isPersistent: true);
         return TypedResults.Created("/api/auth/me", new UserResponse(user.Id, user.Email!));

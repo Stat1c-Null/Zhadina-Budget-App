@@ -11,7 +11,7 @@ public class SettingsEndpointsTests(ApiFactory factory) : IClassFixture<ApiFacto
     private const string BasePath = "/api/settings";
 
     // Declared here rather than reusing the API's type so these tests pin the JSON contract the frontend relies on.
-    private record SettingsDto(decimal? PriorEarnings);
+    private record SettingsDto(decimal? PriorEarnings, bool IncludeCashInSavings = false);
 
     private async Task<HttpClient> SignedInClient()
     {
@@ -62,6 +62,18 @@ public class SettingsEndpointsTests(ApiFactory factory) : IClassFixture<ApiFacto
 
         Assert.Equal(new SettingsDto(52_000.75m), saved);
         Assert.Equal(saved, await Get(client));
+    }
+
+    [Fact]
+    public async Task CashInSavings_IsOptInPerUser_AndCanBeTurnedOff()
+    {
+        var client = await SignedInClient();
+        var response = await client.PutAsJsonAsync(BasePath, new { priorEarnings = 123m, includeCashInSavings = true });
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(new SettingsDto(123m, true), await Get(client));
+        Assert.False((await Get(await SignedInClient())).IncludeCashInSavings);
+        await client.PutAsJsonAsync(BasePath, new { priorEarnings = 123m, includeCashInSavings = false });
+        Assert.Equal(new SettingsDto(123m, false), await Get(client));
     }
 
     [Fact]
