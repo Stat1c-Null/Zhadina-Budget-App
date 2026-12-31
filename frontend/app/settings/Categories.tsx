@@ -6,7 +6,8 @@ import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
 import { TextField } from "@/components/TextField";
 import { ApiError, createCategory, deleteCategory, listCategories, renameCategory, type Category } from "@/lib/api";
 
-export function Categories() {
+// A new `version` loads the list again.
+export function Categories({ version }: { version: number }) {
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,7 +18,7 @@ export function Categories() {
       (err) => { if (active) setError(errorMessage(err)); },
     );
     return () => { active = false; };
-  }, []);
+  }, [version]);
 
   function saved(category: Category) {
     setCategories((items) => [...(items ?? []).filter((c) => c.id !== category.id), category]);

@@ -140,7 +140,7 @@ function TransactionList() {
             variant="secondary"
             icon="swap"
             onClick={() => setModal({ form: "transfer" })}
-            disabled={accounts.length < 2}
+            disabled={accounts.length < 2 || !accounts.some(canTransferFrom)}
           >
             Transfer
           </Button>
@@ -157,6 +157,9 @@ function TransactionList() {
         </p>
       )}
       {accounts.length === 1 && <p className="mt-2 text-sm text-muted">Transfers need at least two accounts.</p>}
+      {accounts.length > 1 && !accounts.some(canTransferFrom) && (
+        <p className="mt-2 text-sm text-muted">Transfers need an account that isn&apos;t a credit card.</p>
+      )}
 
       {accounts.length > 0 && transactions.length === 0 && (
         <p className="mt-8 text-muted">No transactions yet. Add an expense or income, or record a transfer.</p>
@@ -445,6 +448,9 @@ function EntryForm({
   );
 }
 
+// The backend refuses these too.
+const canTransferFrom = (account: Account) => account.type !== "CreditCard";
+
 function TransferForm({
   accounts,
   transaction,
@@ -457,9 +463,12 @@ function TransferForm({
   onCancel: () => void;
 }) {
   const { fieldErrors, formError, busy, save } = useSave(transaction, onSaved);
-  const [fromId, setFromId] = useState(transaction?.accountId ?? "");
+  const sources = accounts.filter(canTransferFrom);
+  // An older transfer can still come from a card. Editing it means choosing another account.
+  const fromCard = transaction !== undefined && !sources.some((account) => account.id === transaction.accountId);
+  const [fromId, setFromId] = useState(transaction && !fromCard ? transaction.accountId : "");
   const [toId, setToId] = useState(transaction?.toAccountId ?? "");
-  const isCard = (id: string) => accounts.find((account) => account.id === id)?.type === "CreditCard";
+  const toCard = accounts.find((account) => account.id === toId)?.type === "CreditCard";
 
   // "To" leaves out the "from" account, so picking that one as "from" clears "to".
   function onFromChange(next: string) {
@@ -486,7 +495,7 @@ function TransferForm({
           <option value="" disabled>
             Choose an account
           </option>
-          {accountOptions(accounts)}
+          {accountOptions(sources)}
         </SelectField>
         <SelectField
           label="To"
@@ -502,12 +511,12 @@ function TransferForm({
           {accountOptions(accounts.filter((account) => account.id !== fromId))}
         </SelectField>
       </div>
-      {(isCard(toId) || isCard(fromId)) && (
+      {fromCard && (
         <p className="-mt-2 mb-4 text-sm text-muted">
-          {isCard(toId) && "Paying a credit card lowers what you owe. "}
-          {isCard(fromId) && "Moving money off a credit card adds to what you owe."}
+          This transfer came from a credit card, which isn&apos;t allowed any more. To save changes, choose another account.
         </p>
       )}
+      {toCard && <p className="-mt-2 mb-4 text-sm text-muted">Paying a credit card lowers what you owe.</p>}
 
       <div className="grid gap-x-4 sm:grid-cols-2">
         <TextField

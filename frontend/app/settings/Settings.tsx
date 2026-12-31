@@ -7,6 +7,7 @@ import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
 import { TextField } from "@/components/TextField";
 import { ApiError, getSettings, updateSettings, type FieldErrors, type Settings as SettingsData } from "@/lib/api";
 import { Categories } from "./Categories";
+import { Reset } from "./Reset";
 
 export function Settings() {
   return <AppShell>{() => <SettingsForm />}</AppShell>;
@@ -19,10 +20,29 @@ function SettingsForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [formVersion, setFormVersion] = useState(0);
+  const [categoriesVersion, setCategoriesVersion] = useState(0);
 
   useEffect(() => {
     getSettings().then(setSettings, (error) => setLoadError(errorMessage(error)));
   }, []);
+
+  const reloadCategories = () => setCategoriesVersion((version) => version + 1);
+
+  function onSettingsReset() {
+    setFieldErrors({});
+    setFormError(null);
+    setSaved(false);
+    reloadCategories();
+    getSettings().then(
+      (defaults) => {
+        setSettings(defaults);
+        // The fields keep their own values, so a new key makes them start again from the defaults.
+        setFormVersion((version) => version + 1);
+      },
+      (error) => setLoadError(errorMessage(error)),
+    );
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,7 +88,7 @@ function SettingsForm() {
     <>
       <h1 className="text-3xl font-semibold">Settings</h1>
 
-      <form onSubmit={onSubmit} noValidate className="mt-8 rounded-2xl border border-border bg-surface p-6">
+      <form key={formVersion} onSubmit={onSubmit} noValidate className="mt-8 rounded-2xl border border-border bg-surface p-6">
         <h2 className="mb-5 text-xl font-semibold">Dashboard and totals</h2>
         <div className="max-w-xs">
           <TextField
@@ -117,7 +137,9 @@ function SettingsForm() {
           </p>
         </div>
       </form>
-      <Categories />
+      <Categories version={categoriesVersion} />
+      {/* Resetting the account deletes transactions, which changes how many each category has. */}
+      <Reset onAccountReset={reloadCategories} onSettingsReset={onSettingsReset} />
     </>
   );
 }

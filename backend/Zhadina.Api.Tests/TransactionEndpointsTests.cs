@@ -224,12 +224,10 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
         Assert.Equal([change.Transaction], await List(client));
     }
 
-    // Net worth moves the same way whichever way round a credit card is involved.
+    // Paying a card lowers what it owes, so net worth stays the same either way.
     [Theory]
     [InlineData("Bank", "Bank", 1000, 200, 100, 900, 300)]
     [InlineData("Bank", "CreditCard", 1000, 500, 100, 900, 400)]
-    [InlineData("CreditCard", "Bank", 500, 1000, 100, 600, 1100)]
-    [InlineData("CreditCard", "CreditCard", 500, 300, 100, 600, 200)]
     public async Task Transfer_MovesMoneyBetweenAccounts(
         string fromType, string toType, int fromStart, int toStart, int amount, int fromExpected, int toExpected)
     {
@@ -248,6 +246,48 @@ public class TransactionEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
         Assert.Contains(to with { Balance = toExpected }, change.Accounts);
         Assert.Equal(fromExpected, await Balance(client, source.Id));
         Assert.Equal(toExpected, await Balance(client, to.Id));
+    }
+
+    [Theory]
+    [InlineData("Bank")]
+    [InlineData("CreditCard")]
+    public async Task Create_TransferFromACreditCard_ReturnsAFieldError_AndChangesNothing(string toType)
+    {
+        var client = await SignedInClient();
+        var card = await CreateAccount(client, "Card", 500m, "CreditCard");
+        var to = await CreateAccount(client, "To", 300m, toType);
+
+        await AssertFieldError(await client.PostAsJsonAsync(BasePath, Transfer(card.Id, to.Id, 100m)), "accountId");
+
+        Assert.Empty(await List(client));
+        Assert.Equal(500m, await Balance(client, card.Id));
+        Assert.Equal(300m, await Balance(client, to.Id));
+    }
+
+    // Transfers recorded before the rule, or before the account became a card, stay in the history.
+    [Fact]
+    public async Task ExistingTransferFromACreditCard_NeedsAnotherSourceToEdit_AndCanBeDeleted()
+    {
+        var client = await SignedInClient();
+        var source = await CreateAccount(client, "Source", 100m);
+        var other = await CreateAccount(client, "Other", 100m);
+        var to = await CreateAccount(client, "To", 0m);
+        var moved = (await Add(client, Transfer(source.Id, to.Id, 10m))).Transaction;
+        var deleted = (await Add(client, Transfer(source.Id, to.Id, 5m))).Transaction;
+        (await client.PutAsJsonAsync($"/api/accounts/{source.Id}",
+            new { name = "Source", type = "CreditCard", balance = 500m })).EnsureSuccessStatusCode();
+
+        await AssertFieldError(
+            await client.PutAsJsonAsync($"{BasePath}/{moved.Id}", Transfer(source.Id, to.Id, 20m)), "accountId");
+        Assert.Contains(moved, await List(client));
+
+        await Edit(client, moved.Id, Transfer(other.Id, to.Id, 10m));
+        Assert.Equal(490m, await Balance(client, source.Id));
+        Assert.Equal(90m, await Balance(client, other.Id));
+
+        (await client.DeleteAsync($"{BasePath}/{deleted.Id}")).EnsureSuccessStatusCode();
+        Assert.Equal(485m, await Balance(client, source.Id));
+        Assert.Equal(10m, await Balance(client, to.Id));
     }
 
     [Fact]

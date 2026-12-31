@@ -154,3 +154,6 @@ export const deleteCategory = (id: string) => send<void>("DELETE", `/api/categor
 
 export const getSettings = () => request<Settings>("/api/settings");
 export const updateSettings = (settings: Settings) => send<Settings>("PUT", "/api/settings", settings);
+
+export const resetAccount = () => send<void>("POST", "/api/reset/account");
+export const resetSettings = () => send<void>("POST", "/api/reset/settings");

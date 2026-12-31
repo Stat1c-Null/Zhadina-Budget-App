@@ -68,7 +68,7 @@ public static class TransactionEndpoints
             return TypedResults.ValidationProblem(categoryErrors);
 
         var accounts = await LockAccounts(db, userId, input.AccountIds());
-        if ((CheckOwnership(input, accounts) ?? ApplyToBalances(accounts, Moves(input))) is { } problems)
+        if ((CheckAccounts(input, accounts) ?? ApplyToBalances(accounts, Moves(input))) is { } problems)
             return TypedResults.ValidationProblem(problems);
 
         var transaction = new Transaction { UserId = userId, CreatedAt = DateTimeOffset.UtcNow };
@@ -108,7 +108,7 @@ public static class TransactionEndpoints
         var accounts = await LockAccounts(db, userId, AccountIds(transaction).Concat(input.AccountIds()));
         // Undo what the old version did, then apply the new one.
         var moves = Moves(transaction).Select(m => (m.AccountId, -m.Money)).Concat(Moves(input));
-        if ((CheckOwnership(input, accounts) ?? ApplyToBalances(accounts, moves)) is { } problems)
+        if ((CheckAccounts(input, accounts) ?? ApplyToBalances(accounts, moves)) is { } problems)
             return TypedResults.ValidationProblem(problems);
 
         input.CopyTo(transaction);
@@ -178,11 +178,13 @@ public static class TransactionEndpoints
         return accounts.ToDictionary(a => a.Id);
     }
 
-    private static Dictionary<string, string[]>? CheckOwnership(ValidInput input, Dictionary<Guid, Account> accounts)
+    private static Dictionary<string, string[]>? CheckAccounts(ValidInput input, Dictionary<Guid, Account> accounts)
     {
         var errors = new Dictionary<string, string[]>();
         if (!accounts.ContainsKey(input.AccountId))
             errors["accountId"] = [NotYourAccount];
+        else if (input.Kind == TransactionKind.Transfer && accounts[input.AccountId].Type == AccountType.CreditCard)
+            errors["accountId"] = ["You can't transfer from a credit card. Choose another account."];
         if (input.ToAccountId is { } to && !accounts.ContainsKey(to))
             errors["toAccountId"] = [NotYourAccount];
         return errors.Count > 0 ? errors : null;

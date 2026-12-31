@@ -8,6 +8,7 @@ using Zhadina.Api.Features.Auth;
 using Zhadina.Api.Features.Accounts;
 using Zhadina.Api.Features.Assets;
 using Zhadina.Api.Features.Categories;
+using Zhadina.Api.Features.Reset;
 using Zhadina.Api.Features.Settings;
 using Zhadina.Api.Features.Transactions;
 using Zhadina.Api.Infrastructure;
@@ -141,6 +142,7 @@ app.MapAccountEndpoints();
 app.MapAssetEndpoints();
 app.MapSettingsEndpoints();
 app.MapCategoryEndpoints();
+app.MapResetEndpoints();
 app.MapTransactionEndpoints();
 
 app.Run();
