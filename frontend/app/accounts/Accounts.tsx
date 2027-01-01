@@ -9,8 +9,9 @@ import { FormButtons } from "@/components/FormButtons";
 import { HelpTip } from "@/components/HelpTip";
 import type { IconName } from "@/components/Icon";
 import { Panel } from "@/components/Panel";
-import { RecordList, RecordRow } from "@/components/RecordRow";
+import { RecordRow } from "@/components/RecordRow";
 import { SelectField } from "@/components/SelectField";
+import { SortableCards } from "@/components/SortableCards";
 import { TextField } from "@/components/TextField";
 import { netBalance } from "@/lib/accounts";
 import {
@@ -20,6 +21,7 @@ import {
   getSettings,
   listAccounts,
   listAssets,
+  saveAccountOrder,
   updateAccount,
   type Account,
   type AccountPurpose,
@@ -75,7 +77,7 @@ function AccountList() {
   const [editing, setEditing] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([listAccounts(), listAssets(), getSettings()]).then(
+    Promise.all([listAccounts(true), listAssets(), getSettings()]).then(
       ([accounts, assets, settings]) => {
         setIncludeCash(settings.includeCashInSavings);
         setAccounts(accounts);
@@ -139,10 +141,15 @@ function AccountList() {
       )}
 
       {accounts.length > 0 && (
-        <RecordList label="Your accounts">
-          {accounts.map((account) => (
-            <li key={account.id}>
-              {editing === account.id ? (
+        <div className="mt-8">
+          <SortableCards
+            items={accounts}
+            label="Your accounts"
+            saveOrder={saveAccountOrder}
+            editingId={editing}
+            className="grid gap-2"
+            renderCard={(account) =>
+              editing === account.id ? (
                 <Panel>
                   <AccountForm account={account} onSaved={onSaved} onCancel={() => setEditing(null)} />
                 </Panel>
@@ -152,10 +159,10 @@ function AccountList() {
                   onEdit={() => setEditing(account.id)}
                   onDeleted={() => onDeleted(account.id)}
                 />
-              )}
-            </li>
-          ))}
-        </RecordList>
+              )
+            }
+          />
+        </div>
       )}
     </>
   );

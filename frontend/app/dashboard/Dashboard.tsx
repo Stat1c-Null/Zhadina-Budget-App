@@ -9,6 +9,7 @@ import { Button } from "@/components/Button";
 import { ErrorMessage, errorMessage } from "@/components/ErrorMessage";
 import { StatCard, StatValue } from "@/components/StatCard";
 import {
+  getDashboardCardOrder,
   getSettings,
   listAccounts,
   listAssets,
@@ -44,12 +45,14 @@ function Overview() {
     assets: Asset[];
     transactions: Transaction[];
     settings: Settings;
+    dashboardOrder: string[];
   } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([listAccounts(), listAssets(), listTransactions(), getSettings()]).then(
-      ([accounts, assets, transactions, settings]) => setData({ accounts, assets, transactions, settings }),
+    Promise.all([listAccounts(), listAssets(), listTransactions(), getSettings(), getDashboardCardOrder()]).then(
+      ([accounts, assets, transactions, settings, dashboardOrder]) =>
+        setData({ accounts, assets, transactions, settings, dashboardOrder }),
       (error) => setLoadError(errorMessage(error)),
     );
   }, []);
@@ -106,7 +109,7 @@ function Overview() {
 
   return (
     <>
-      <AccountTotals accounts={accounts} assets={assets}>
+      <AccountTotals accounts={accounts} assets={assets} dashboardOrder={data.dashboardOrder}>
         {earned}
       </AccountTotals>
       <Analytics accounts={accounts} assets={assets} transactions={transactions} />

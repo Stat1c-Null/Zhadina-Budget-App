@@ -38,6 +38,7 @@ public class AccountEndpointsTests(ApiFactory factory) : IClassFixture<ApiFactor
     [Theory]
     [InlineData("GET", BasePath)]
     [InlineData("POST", BasePath)]
+    [InlineData("PUT", BasePath + "/order")]
     [InlineData("PUT", BasePath + "/00000000-0000-0000-0000-000000000001")]
     [InlineData("DELETE", BasePath + "/00000000-0000-0000-0000-000000000001")]
     public async Task Endpoints_RequireSignIn(string method, string path)
@@ -68,6 +69,58 @@ public class AccountEndpointsTests(ApiFactory factory) : IClassFixture<ApiFactor
         Assert.Equal([first, second], await List(client));
         Assert.Equal("Checking", first.Name);
         Assert.Equal(1234.50m, first.Balance);
+    }
+
+    [Fact]
+    public async Task DisplayOrder_PersistsForTheOwner_WhenAccountsAreAddedOrDeleted()
+    {
+        var client = await SignedInClient();
+        var otherClient = await SignedInClient();
+        var first = await Create(client, "Checking", 10m);
+        var second = await Create(client, "Savings", 20m);
+        var foreign = await Create(otherClient, "Private", 30m);
+        const string orderedPath = BasePath + "?displayOrder=true";
+
+        var save = await client.PutAsJsonAsync(BasePath + "/order", new { accountIds = new[] { second.Id, first.Id } });
+        Assert.Equal(HttpStatusCode.NoContent, save.StatusCode);
+
+        var invalid = await client.PutAsJsonAsync(BasePath + "/order", new { accountIds = new[] { foreign.Id } });
+        await AssertFieldError(invalid, "accountIds");
+        var duplicate = await client.PutAsJsonAsync(BasePath + "/order", new { accountIds = new[] { first.Id, first.Id } });
+        await AssertFieldError(duplicate, "accountIds");
+
+        Assert.Equal([second, first], await client.GetFromJsonAsync<List<AccountDto>>(orderedPath));
+        Assert.Equal([first, second], await List(client));
+        Assert.Equal([foreign], await otherClient.GetFromJsonAsync<List<AccountDto>>(orderedPath));
+
+        var third = await Create(client, "Cash", 5m);
+        (await client.DeleteAsync($"{BasePath}/{first.Id}")).EnsureSuccessStatusCode();
+        Assert.Equal([second, third], await client.GetFromJsonAsync<List<AccountDto>>(orderedPath));
+    }
+
+    [Fact]
+    public async Task DashboardCardOrder_IsPrivate_AndIndependentOfAccountOrder()
+    {
+        const string dashboardPath = "/api/dashboard/card-order";
+        const string accountsPath = BasePath + "?displayOrder=true";
+        var client = await SignedInClient();
+        var other = await SignedInClient();
+        var first = await Create(client, "Checking", 10m);
+        var second = await Create(client, "Savings", 20m);
+
+        Assert.Empty((await client.GetFromJsonAsync<string[]>(dashboardPath))!);
+        var dashboardOrder = new[] { "earned", "savings", "assets", "debts", "investments", "net-worth" };
+        (await client.PutAsJsonAsync(dashboardPath, new { cardIds = dashboardOrder })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(BasePath + "/order", new { accountIds = new[] { second.Id, first.Id } }))
+            .EnsureSuccessStatusCode();
+
+        Assert.Equal(dashboardOrder, await client.GetFromJsonAsync<string[]>(dashboardPath));
+        Assert.Empty((await other.GetFromJsonAsync<string[]>(dashboardPath))!);
+        var invalid = await client.PutAsJsonAsync(dashboardPath, new { cardIds = new[] { "unknown" } });
+        await AssertFieldError(invalid, "cardIds");
+        (await client.PutAsJsonAsync(dashboardPath, new { cardIds = dashboardOrder.Reverse().ToArray() }))
+            .EnsureSuccessStatusCode();
+        Assert.Equal([second, first], await client.GetFromJsonAsync<List<AccountDto>>(accountsPath));
     }
 
     [Fact]

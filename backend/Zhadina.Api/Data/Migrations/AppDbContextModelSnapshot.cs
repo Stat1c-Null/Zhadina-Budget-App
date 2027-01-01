@@ -143,6 +143,23 @@ namespace Zhadina.Api.Data.Migrations
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("Zhadina.Api.Data.AccountDisplayOrder", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("AccountIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.PrimitiveCollection<string[]>("DashboardCardIds")
+                        .HasColumnType("text[]");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("AccountDisplayOrders");
+                });
+
             modelBuilder.Entity("Zhadina.Api.Data.AppUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -379,6 +396,15 @@ namespace Zhadina.Api.Data.Migrations
                     b.HasOne("Zhadina.Api.Data.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Zhadina.Api.Data.AccountDisplayOrder", b =>
+                {
+                    b.HasOne("Zhadina.Api.Data.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("Zhadina.Api.Data.AccountDisplayOrder", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

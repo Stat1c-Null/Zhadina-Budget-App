@@ -8,27 +8,100 @@ namespace Zhadina.Api.Features.Accounts;
 
 public static class AccountEndpoints
 {
+    private static readonly HashSet<string> DashboardCards =
+        ["net-worth", "assets", "debts", "savings", "investments", "earned"];
+
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/accounts").RequireAuthorization();
 
         group.MapGet("/", List);
         group.MapPost("/", Create);
+        group.MapPut("/order", SaveOrder);
         group.MapPut("/{id:guid}", Update);
         group.MapDelete("/{id:guid}", Delete);
+
+        var dashboardOrder = app.MapGroup("/api/dashboard/card-order").RequireAuthorization();
+        dashboardOrder.MapGet("/", GetDashboardOrder);
+        dashboardOrder.MapPut("/", SaveDashboardOrder);
 
         return app;
     }
 
-    private static async Task<Ok<List<AccountResponse>>> List(ClaimsPrincipal principal, AppDbContext db)
+    private static async Task<Ok<List<AccountResponse>>> List(
+        ClaimsPrincipal principal, AppDbContext db, bool displayOrder = false)
     {
         var userId = principal.UserId();
         var accounts = await db.Accounts
             .Where(a => a.UserId == userId)
             .OrderBy(a => a.CreatedAt)
+            .ThenBy(a => a.Id)
             .Select(a => new AccountResponse(a.Id, a.Name, a.Type, a.Balance, a.Purpose))
             .ToListAsync();
-        return TypedResults.Ok(accounts);
+        if (!displayOrder)
+            return TypedResults.Ok(accounts);
+
+        var savedIds = await db.AccountDisplayOrders
+            .Where(o => o.UserId == userId)
+            .Select(o => o.AccountIds)
+            .SingleOrDefaultAsync();
+        if (savedIds is null)
+            return TypedResults.Ok(accounts);
+
+        var positions = savedIds.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
+        return TypedResults.Ok(accounts.OrderBy(a => positions.GetValueOrDefault(a.Id, int.MaxValue)).ToList());
+    }
+
+    private static async Task<Results<NoContent, ValidationProblem>> SaveOrder(
+        AccountOrderRequest request, ClaimsPrincipal principal, AppDbContext db)
+    {
+        var userId = principal.UserId();
+        var ids = request.AccountIds;
+        if (ids is null || ids.Distinct().Count() != ids.Length ||
+            await db.Accounts.CountAsync(a => a.UserId == userId && ids.Contains(a.Id)) != ids.Length)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["accountIds"] = ["The account list has changed. Reload the page and try again."],
+            });
+        }
+
+        // A single upsert keeps simultaneous saves, including the first one, atomic.
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "AccountDisplayOrders" ("UserId", "AccountIds")
+            VALUES ({userId}, {ids})
+            ON CONFLICT ("UserId") DO UPDATE SET "AccountIds" = EXCLUDED."AccountIds"
+            """);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<string[]>> GetDashboardOrder(ClaimsPrincipal principal, AppDbContext db)
+    {
+        var userId = principal.UserId();
+        var order = await db.AccountDisplayOrders.Where(o => o.UserId == userId)
+            .Select(o => o.DashboardCardIds).SingleOrDefaultAsync();
+        return TypedResults.Ok(order ?? []);
+    }
+
+    private static async Task<Results<NoContent, ValidationProblem>> SaveDashboardOrder(
+        DashboardCardOrderRequest request, ClaimsPrincipal principal, AppDbContext db)
+    {
+        var cardIds = request.CardIds;
+        if (cardIds is null || cardIds.Distinct().Count() != cardIds.Length ||
+            cardIds.Any(id => !DashboardCards.Contains(id)))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["cardIds"] = ["Choose valid dashboard cards without duplicates."],
+            });
+        }
+
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "AccountDisplayOrders" ("UserId", "AccountIds", "DashboardCardIds")
+            VALUES ({principal.UserId()}, ARRAY[]::uuid[], {cardIds})
+            ON CONFLICT ("UserId") DO UPDATE SET "DashboardCardIds" = EXCLUDED."DashboardCardIds"
+            """);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Results<Created<AccountResponse>, ValidationProblem>> Create(

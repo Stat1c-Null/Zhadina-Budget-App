@@ -1,37 +1,58 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { SortableCards } from "@/components/SortableCards";
 import { StatCard, StatValue } from "@/components/StatCard";
+import { saveDashboardCardOrder } from "@/lib/api";
 import type { Account, Asset } from "@/lib/api";
 import { money } from "@/lib/money";
 import { totalsOf } from "@/lib/totals";
 
-// Five cards in three columns: savings and investments start the second row.
-// A card passed as children takes the sixth place, under Debts.
 export function AccountTotals({
   accounts,
   assets,
   children,
+  dashboardOrder,
 }: {
   accounts: Account[];
   assets: Asset[];
   children?: ReactNode;
+  dashboardOrder?: string[];
 }) {
   const totals = totalsOf(accounts, assets);
   const cards = [
-    { label: "Net worth", cents: totals.netWorth },
-    { label: "Assets", cents: totals.assets },
-    { label: "Debts", cents: totals.debts },
-    { label: "Savings", cents: totals.savings },
-    { label: "Investments", cents: totals.investments },
-  ];
+    { id: "net-worth", name: "Net worth", cents: totals.netWorth },
+    { id: "assets", name: "Assets", cents: totals.assets },
+    { id: "debts", name: "Debts", cents: totals.debts },
+    { id: "savings", name: "Savings", cents: totals.savings },
+    { id: "investments", name: "Investments", cents: totals.investments },
+  ].map<{ id: string; name: string; content: ReactNode }>(({ id, name, cents }) => ({
+    id,
+    name,
+    content: (
+      <StatCard label={name} lead={id === "net-worth"} negative={cents < 0}>
+        <StatValue negative={cents < 0}>{money.format(cents / 100)}</StatValue>
+      </StatCard>
+    ),
+  }));
+  if (children) cards.push({ id: "earned", name: "Earned before Zhadina", content: children });
+
+  if (dashboardOrder) {
+    return (
+      <section aria-label="Totals" className="mt-8">
+        <SortableCards
+          items={cards}
+          label="Dashboard totals"
+          className="grid gap-4 sm:grid-cols-3"
+          initialOrder={dashboardOrder}
+          saveOrder={saveDashboardCardOrder}
+          renderCard={(card) => card.content}
+        />
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Totals" className="mt-8 grid gap-4 sm:grid-cols-3">
-      {cards.map(({ label, cents }, i) => (
-        <StatCard key={label} label={label} lead={i === 0} negative={cents < 0}>
-          <StatValue negative={cents < 0}>{money.format(cents / 100)}</StatValue>
-        </StatCard>
-      ))}
-      {children}
+      {cards.map(({ id, content }) => <Fragment key={id}>{content}</Fragment>)}
     </section>
   );
 }

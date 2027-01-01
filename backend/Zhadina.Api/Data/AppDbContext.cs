@@ -9,6 +9,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityUserContext<AppUser, Guid>(options), IDataProtectionKeyContext
 {
     public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<AccountDisplayOrder> AccountDisplayOrders => Set<AccountDisplayOrder>();
     public DbSet<UserSettings> UserSettings => Set<UserSettings>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
@@ -28,6 +29,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             account.Property(a => a.Balance).HasPrecision(14, 2);
             account.Property(a => a.Purpose).HasConversion<string>().HasMaxLength(Account.PurposeMaxLength);
             account.HasOne<AppUser>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AccountDisplayOrder>(order =>
+        {
+            order.HasKey(o => o.UserId);
+            order.HasOne<AppUser>().WithOne().HasForeignKey<AccountDisplayOrder>(o => o.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Asset>(asset =>

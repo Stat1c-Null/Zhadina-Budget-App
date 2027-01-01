@@ -125,7 +125,13 @@ export const login = (email: string, password: string) => send<User>("POST", "/a
 export const signOut = () => send<void>("POST", "/api/auth/sign-out");
 export const me = () => request<User>("/api/auth/me");
 
-export const listAccounts = () => request<Account[]>("/api/accounts");
+export const listAccounts = (displayOrder = false) =>
+  request<Account[]>(displayOrder ? "/api/accounts?displayOrder=true" : "/api/accounts");
+export const saveAccountOrder = (accountIds: string[]) =>
+  send<void>("PUT", "/api/accounts/order", { accountIds });
+export const getDashboardCardOrder = () => request<string[]>("/api/dashboard/card-order");
+export const saveDashboardCardOrder = (cardIds: string[]) =>
+  send<void>("PUT", "/api/dashboard/card-order", { cardIds });
 export const createAccount = (input: AccountInput) =>
   send<Account>("POST", "/api/accounts", input);
 export const updateAccount = (id: string, input: AccountInput) =>

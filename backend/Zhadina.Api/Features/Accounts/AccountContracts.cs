@@ -8,3 +8,6 @@ namespace Zhadina.Api.Features.Accounts;
 public record AccountRequest(string? Name, string? Type, decimal? Balance, string? Purpose);
 
 public record AccountResponse(Guid Id, string Name, AccountType Type, decimal Balance, AccountPurpose Purpose);
+
+public record AccountOrderRequest(Guid[]? AccountIds);
+public record DashboardCardOrderRequest(string[]? CardIds);
